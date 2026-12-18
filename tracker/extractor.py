@@ -57,6 +57,12 @@ Owners:
 - Use short names: Arjun, Priya, Dev (also called Devansh), Sana, or a new person if they take work.
 - "Someone should" means no owner (empty list).
 
+Reviews:
+- When someone is asked to review work, or says they will review it ("I need Priya to glance at the PR",
+  "I'll review Arjun's search PR"), put that person in reviewers on the ticket for the work being
+  reviewed, usually with an update to status in_review. Do not create a separate ticket for the review,
+  and do not change the owners: the author still owns the work.
+
 Dates:
 - The standup date is given. Copy the spoken words for a deadline into due_phrase, and resolve them
   to due_date (YYYY-MM-DD). A bare weekday means the next such day after the standup date.
@@ -85,7 +91,7 @@ def _render_tickets(state: TrackerState) -> str:
         recent = [q for h in t.history[-3:] for q in h.quotes][-3:]
         lines.append(
             f"- {t.id} | {t.title} | status={t.status} | owners={t.owners or 'none'} "
-            f"| due={t.due_date or 'none'} | started={t.started_on}\n"
+            f"| reviewers={', '.join(t.reviewers) or 'none'} | due={t.due_date or 'none'} | started={t.started_on}\n"
             f"  description: {t.description or '-'}\n"
             + "".join(f"  said earlier: {q}\n" for q in recent)
         )
@@ -134,11 +140,13 @@ def _extract_gemini(state: TrackerState, transcript: str, standup: date) -> list
     from google import genai
     from google.genai import errors, types
 
-    # Reads GEMINI_API_KEY. Retries overload/rate-limit errors with exponential backoff.
+    # Reads GEMINI_API_KEY. One extraction = one request. Server overload (5xx) is retried at most
+    # twice more; 429 is NOT retried, because it usually means the daily quota is used up and every
+    # retry would spend another request from it.
     client = genai.Client(
         http_options=types.HttpOptions(
             retry_options=types.HttpRetryOptions(
-                attempts=6, initial_delay=2.0, max_delay=60.0, http_status_codes=[429, 500, 503, 504]
+                attempts=3, initial_delay=5.0, max_delay=30.0, http_status_codes=[500, 503, 504]
             )
         )
     )
@@ -154,6 +162,11 @@ def _extract_gemini(state: TrackerState, transcript: str, standup: date) -> list
             ),
         )
     except errors.APIError as e:
+        if e.code == 429:
+            raise ExtractionError(
+                "Gemini rate limit or daily quota reached (429). Wait for the quota to reset, "
+                "or switch GEMINI_MODEL / LLM_PROVIDER in .env."
+            ) from e
         raise ExtractionError(f"Gemini API error {e.code}: {e.message}") from e
 
     parsed = response.parsed

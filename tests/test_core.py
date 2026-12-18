@@ -129,3 +129,72 @@ def test_old_single_owner_file_still_loads():
     from tracker.models import Ticket
     t = Ticket.model_validate({"id": "T-001", "title": "x", "started_on": "2025-10-13", "assignee": "Dev"})
     assert t.assignees == ["Dev"]
+
+
+# --- fixes after the lead tried the UI ------------------------------------------
+def test_reviewer_is_added_and_reopen_clears_it():
+    s = TrackerState()
+    store.apply_change(s, change(action="create", title="Auth bug", assignees=["Dev"]), "2025-10-13")
+    out = validate.review([change(action="update", ticket_id="T-001", status="in_review", reviewers=["priya"],
+                                  evidence=["Dev: I'll take it."])], s, MONDAY, MON)
+    assert out[0].change.reviewers == ["Priya"]  # name canonicalised
+    store.apply_change(s, out[0].change, "2025-10-14")
+    t = s.tickets[0]
+    assert t.assignees == ["Dev"] and t.reviewers == ["Priya"]  # owner unchanged, Priya on it as reviewer
+    assert "Priya" in t.people
+    store.apply_change(s, change(action="close", ticket_id="T-001"), "2025-10-15")
+    store.apply_change(s, change(action="reopen", ticket_id="T-001"), "2025-10-16")
+    assert t.status == "in_progress" and t.reviewers == []
+
+
+def test_reopen_never_stays_closed():
+    s = TrackerState()
+    store.apply_change(s, change(action="create", title="Auth bug", assignees=["Dev"]), "2025-10-13")
+    store.apply_change(s, change(action="close", ticket_id="T-001"), "2025-10-15")
+    # even if the model (or a stale form value) says "closed", a reopen makes it active again
+    store.apply_change(s, change(action="reopen", ticket_id="T-001", status="closed"), "2025-10-16")
+    assert s.tickets[0].status == "in_progress"
+
+
+def test_gemini_does_not_retry_quota_errors():
+    """A 429 must cost one request, not six: count requests against a fake local server."""
+    import http.server, json, os, threading
+    from google.genai import types
+    from tracker import extractor
+
+    hits = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            hits.append(1)
+            self.send_response(429)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}}).encode())
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    real = types.HttpOptions
+    old_env = {k: os.environ.get(k) for k in ("LLM_PROVIDER", "GEMINI_API_KEY")}
+    try:
+        types.HttpOptions = lambda **kw: real(base_url=f"http://127.0.0.1:{srv.server_port}", **kw)
+        os.environ.update(LLM_PROVIDER="gemini", GEMINI_API_KEY="not-a-real-key")
+        try:
+            extractor.extract(TrackerState(), "Dev: I'll take it.", MON)
+            raised = None
+        except extractor.ExtractionError as e:
+            raised = str(e)
+    finally:
+        types.HttpOptions = real
+        srv.shutdown()
+        for k, v in old_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    assert len(hits) == 1
+    assert raised and "429" in raised

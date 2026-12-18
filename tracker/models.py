@@ -32,6 +32,11 @@ class ProposedChange(BaseModel):
         description="Everyone who owns the work (usually one person, sometimes several). For create, reassign, "
         "and reopen if the owner changed. Short names. Empty list if nobody owns it or the owner is unchanged."
     )
+    reviewers: list[str] = Field(
+        default_factory=list,
+        description="People asked to review this work (a PR, a doc, a draft), for create or update. "
+        "Short names. Empty list if nobody was asked to review it today.",
+    )
     status: Optional[Status] = Field(
         description="New status for create/update. Leave null for close/reopen (implied) or if unchanged."
     )
@@ -69,7 +74,8 @@ class Ticket(BaseModel):
     description: str = ""
     status: Status = "open"
     assignees: list[str] = []
-    started_on: str                     # YYYY-MM-DD, date it was first raised
+    reviewers: list[str] = []           # people asked to review it (PR, doc); cleared on reopen
+    started_on: str                    # YYYY-MM-DD, date it was first raised
     due_date: Optional[str] = None      # YYYY-MM-DD
     closed_on: Optional[str] = None
     history: list[EvidenceEntry] = []
@@ -87,6 +93,11 @@ class Ticket(BaseModel):
     @property
     def owners(self) -> str:
         return ", ".join(self.assignees)
+
+    @property
+    def people(self) -> set[str]:
+        """Everyone this ticket is on the list of: owners and reviewers."""
+        return set(self.assignees) | set(self.reviewers)
 
 
 class ReviewedChange(BaseModel):

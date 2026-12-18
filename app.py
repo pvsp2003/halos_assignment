@@ -48,6 +48,17 @@ def _owner_options(*extra: list[str]) -> list[str]:
     return names
 
 
+def _status_after(c, t) -> str:
+    """The status a ticket will have once this change is applied (mirrors store.apply_change)."""
+    if c.action == "close":
+        return "closed"
+    if c.action == "reopen":
+        return c.status if c.status and c.status != "closed" else "in_progress"
+    if c.status:
+        return c.status
+    return t.status if t else "open"
+
+
 def _owners_text(names: list[str]) -> str:
     return ", ".join(names) or "unassigned"
 
@@ -66,8 +77,16 @@ with st.sidebar:
     st.write(f"**Team:** {', '.join(state.team)}")
     with st.expander("Reset all data"):
         st.caption("Deletes every ticket and standup in the tickets file.")
-        if st.checkbox("I understand") and st.button("Reset", type="primary"):
+        sure = st.checkbox("I understand", key="reset_ok")
+        if st.button("Reset", type="primary", disabled=not sure):
+            had_data = store.data_path().exists()
             store.data_path().unlink(missing_ok=True)
+            # Clear the page too (transcript, date, review widgets, this checkbox).
+            for key in list(st.session_state.keys()):
+                del st.session_state[key]
+            st.session_state.flash = (
+                "All tickets and standups were deleted." if had_data else "There was no saved data to delete."
+            )
             st.rerun()
 
 tab_post, tab_tickets = st.tabs(["📝 Post standup", "🎫 Tickets"])
@@ -168,8 +187,14 @@ with tab_post:
                         bits.append(f"owner: ~~{_owners_text(t.assignees)}~~ → **{_owners_text(c.assignees)}**")
                     if c.due_date and c.due_date != t.due_date:
                         bits.append(f"due: ~~{t.due_date or 'none'}~~ → **{c.due_date}**")
-                    if c.status and c.status != t.status:
-                        bits.append(f"status: ~~{t.status}~~ → **{c.status}**")
+                    new_status = _status_after(c, t)
+                    if new_status != t.status:
+                        bits.append(f"status: ~~{t.status}~~ → **{new_status}**")
+                    if c.action == "reopen" and t.due_date and not c.due_date:
+                        bits.append(f"due: ~~{t.due_date}~~ → **none** (old deadline dropped)")
+                    added = [n for n in c.reviewers if n not in t.reviewers]
+                    if added:
+                        bits.append(f"reviewer: **+ {', '.join(added)}**")
                     if bits:
                         st.markdown(" · ".join(bits))
 
@@ -177,7 +202,7 @@ with tab_post:
                     st.warning(f, icon="⚠️")
 
                 if pending:
-                    cols = st.columns([1, 3, 2, 2, 2])
+                    cols = st.columns([1, 3, 2, 2, 2, 2])
                     cols[0].checkbox("Keep", value=rc.include, key=f"inc-{k}")
                     if c.action == "create":
                         cols[1].text_input("Title", value=c.title or "", key=f"title-{k}")
@@ -189,20 +214,25 @@ with tab_post:
                         "Owners", _owner_options(owners_now), default=owners_now, key=f"own-{k}",
                         disabled=c.action not in ("create", "reassign", "reopen"),
                     )
-                    due_now = c.due_date or (t.due_date if t else None)
+                    due_now = c.due_date if c.action == "reopen" else c.due_date or (t.due_date if t else None)
                     cols[3].date_input(
                         "Due", value=_d(due_now), key=f"due-{k}", format="YYYY-MM-DD",
                         disabled=c.action not in ("create", "update", "update_timeline", "reopen"),
                     )
-                    status_now = c.status or ("closed" if c.action == "close" else None)
+                    status_now = _status_after(c, t)
                     cols[4].selectbox(
-                        "Status", list(STATUSES),
-                        index=STATUSES.index(status_now) if status_now else STATUSES.index(t.status) if t else 0,
-                        key=f"st-{k}", disabled=c.action not in ("create", "update"),
+                        "Status", list(STATUSES), index=STATUSES.index(status_now),
+                        key=f"st-{k}", disabled=c.action not in ("create", "update", "reopen"),
+                    )
+                    reviewers_now = list(dict.fromkeys((t.reviewers if t and c.action == "update" else []) + c.reviewers))
+                    cols[5].multiselect(
+                        "Reviewers", _owner_options(reviewers_now), default=reviewers_now, key=f"rev-{k}",
+                        disabled=c.action not in ("create", "update"),
                     )
                 else:
                     st.caption(
                         f"{'Applied' if rc.include else 'Removed by lead'} · owners: {_owners_text(c.assignees)} · "
+                        f"reviewers: {', '.join(c.reviewers) or '-'} · "
                         f"due: {c.due_date or '-'} · status: {c.status or '-'}"
                     )
 
@@ -227,8 +257,10 @@ with tab_post:
                         c.assignees = list(ss.get(f"own-{k}", c.assignees))
                     if c.action in ("create", "update", "update_timeline", "reopen"):
                         c.due_date = _iso(ss.get(f"due-{k}"))
-                    if c.action in ("create", "update"):
+                    if c.action in ("create", "update", "reopen"):
                         c.status = ss.get(f"st-{k}", c.status)
+                    if c.action in ("create", "update"):
+                        c.reviewers = list(ss.get(f"rev-{k}", c.reviewers))
                 applied = store.approve_standup(state, day)
                 store.save(state)
                 ss.flash = f"Approved {applied} change(s) for {day}. The list now carries into the next standup."
@@ -248,11 +280,14 @@ with tab_tickets:
     else:
         f1, f2 = st.columns(2)
         show_status = f1.multiselect("Status", list(STATUSES), default=[x for x in STATUSES if x != "closed"])
-        owners = sorted({n for t in state.tickets for n in (t.assignees or [UNASSIGNED])})
-        show_owner = set(f2.multiselect("Assigned to", owners, default=owners))
+        people = sorted({n for t in state.tickets for n in (t.people or {UNASSIGNED})})
+        show_people = set(f2.multiselect(
+            "Person (owner or reviewer)", people, default=people,
+            help="A ticket shows for someone if they own it or were asked to review it.",
+        ))
         shown = [
             t for t in state.tickets
-            if t.status in show_status and show_owner & set(t.assignees or [UNASSIGNED])
+            if t.status in show_status and show_people & (t.people or {UNASSIGNED})
         ]
 
         st.dataframe(
@@ -260,7 +295,7 @@ with tab_tickets:
                 {
                     "Ticket": t.id, "Title": t.title, "Description": t.description,
                     "Started on": t.started_on, "Due": t.due_date or "", "Assigned to": t.owners,
-                    "Status": t.status,
+                    "Reviewers": ", ".join(t.reviewers), "Status": t.status,
                 }
                 for t in shown
             ],
@@ -268,13 +303,15 @@ with tab_tickets:
         )
 
         for t in shown:
-            with st.expander(f"{t.id} · {t.title} — {_owners_text(t.assignees)} · {t.status}"):
+            rv = f" (review: {', '.join(t.reviewers)})" if t.reviewers else ""
+            with st.expander(f"{t.id} · {t.title} — {_owners_text(t.assignees)}{rv} · {t.status}"):
                 with st.form(f"edit-{t.id}"):
                     title = st.text_input("Title", t.title)
                     desc = st.text_area("Description", t.description, height=80)
                     a, b, c_, d = st.columns(4)
                     owners_sel = a.multiselect("Assigned to", _owner_options(t.assignees), default=t.assignees)
-                    new_people = a.text_input("Add new people (comma separated)", "")
+                    reviewers_sel = a.multiselect("Reviewers", _owner_options(t.reviewers), default=t.reviewers)
+                    new_people = a.text_input("Add new owners (comma separated)", "")
                     status = b.selectbox("Status", list(STATUSES), index=STATUSES.index(t.status))
                     started = c_.date_input("Started on", _d(t.started_on), format="YYYY-MM-DD")
                     due = d.date_input("Due (clear for none)", _d(t.due_date), format="YYYY-MM-DD")
@@ -286,6 +323,7 @@ with tab_tickets:
                             assignees=list(dict.fromkeys(
                                 owners_sel + [n.strip() for n in new_people.split(",") if n.strip()]
                             )),
+                            reviewers=list(reviewers_sel),
                             status=status, started_on=_iso(started) or t.started_on, due_date=_iso(due),
                         )
                         store.save(state)

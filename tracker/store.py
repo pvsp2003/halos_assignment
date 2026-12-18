@@ -53,6 +53,7 @@ def apply_change(state: TrackerState, c: ProposedChange, standup_date: str) -> O
             description=c.description or "",
             status=c.status or "open",
             assignees=list(c.assignees),
+            reviewers=list(c.reviewers),
             started_on=standup_date,
             due_date=c.due_date,
         )
@@ -61,7 +62,7 @@ def apply_change(state: TrackerState, c: ProposedChange, standup_date: str) -> O
             t.closed_on = standup_date
         t.history.append(entry)
         state.tickets.append(t)
-        _add_to_team(state, c.assignees)
+        _add_to_team(state, c.assignees + c.reviewers)
         return t
 
     t = get_ticket(state, c.ticket_id)
@@ -78,6 +79,10 @@ def apply_change(state: TrackerState, c: ProposedChange, standup_date: str) -> O
             t.status = c.status
         if c.due_date:
             t.due_date = c.due_date
+        if c.reviewers:
+            # Someone was asked to review it: the ticket now shows on their list too.
+            t.reviewers = list(dict.fromkeys(t.reviewers + c.reviewers))
+            _add_to_team(state, c.reviewers)
     elif c.action == "update_timeline":
         t.due_date = c.due_date
     elif c.action == "reassign":
@@ -92,6 +97,7 @@ def apply_change(state: TrackerState, c: ProposedChange, standup_date: str) -> O
         # The old deadline belonged to the work that was finished; a reopened ticket
         # only has a due date if one was given today.
         t.due_date = c.due_date
+        t.reviewers = []  # the old review was of the old fix
         if c.assignees:
             t.assignees = list(c.assignees)
             _add_to_team(state, c.assignees)
@@ -130,7 +136,7 @@ def lead_edit(state: TrackerState, ticket_id: str, note: str = "", **fields) -> 
         t.closed_on = date.today().isoformat()
     if t.status != "closed":
         t.closed_on = None
-    _add_to_team(state, t.assignees)
+    _add_to_team(state, t.assignees + t.reviewers)
     t.history.append(
         EvidenceEntry(
             date=date.today().isoformat(),

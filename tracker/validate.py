@@ -70,6 +70,9 @@ def review(changes: list[ProposedChange], state: TrackerState, transcript: str, 
         flags: list[str] = []
         c.assignees = [n for n in (canonical_name(x, state.team) for x in c.assignees) if n]
         c.assignees = list(dict.fromkeys(c.assignees))  # drop repeats, keep order
+        c.reviewers = list(dict.fromkeys(
+            n for n in (canonical_name(x, state.team) for x in c.reviewers) if n
+        ))
 
         # 1. Grounding: every quote must really be in the transcript.
         if not c.evidence:
@@ -101,7 +104,7 @@ def review(changes: list[ProposedChange], state: TrackerState, transcript: str, 
                 flags.append("Reassign to the people who already own it.")
 
         # 3. Owner should be someone we know.
-        for name in c.assignees:
+        for name in dict.fromkeys(c.assignees + c.reviewers):
             if name not in state.team:
                 flags.append(f"“{name}” is not on the team list yet; approving adds them.")
         if c.action == "create" and not c.assignees and c.status != "closed":
