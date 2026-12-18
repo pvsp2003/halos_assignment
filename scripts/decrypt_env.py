@@ -1,9 +1,10 @@
 """Decrypt the emailed, AES-256 encrypted settings file into .env.
 
 Usage (from the project folder):
-    python scripts/decrypt_env.py path/to/halos_env.gpg
+    python scripts/decrypt_env.py path/to/halos_env.gpg --key <password>
 
-It asks for the password (sent to you separately), then writes .env in the project folder.
+The password is sent to you separately. Leave out --key to be asked for it instead (it then
+stays out of your shell history). Writes .env in the project folder.
 Needs GPG: it ships with Git for Windows and is standard on macOS (brew install gnupg) and Linux.
 """
 from __future__ import annotations
@@ -34,6 +35,7 @@ def main() -> int:
     ap.add_argument("file", nargs="?", default=str(ROOT / "halos_env.gpg"),
                     help="the encrypted file from the email (default: halos_env.gpg in the project folder)")
     ap.add_argument("--out", default=str(ROOT / ".env"), help="where to write it (default: .env in the project folder)")
+    ap.add_argument("-k", "--key", help="the password sent to you separately (if omitted, you are asked for it)")
     ap.add_argument("--force", action="store_true", help="overwrite an existing .env")
     args = ap.parse_args()
 
@@ -50,7 +52,10 @@ def main() -> int:
         return 1
 
     # Interactive: ask without echoing. Piped (e.g. from a password manager): read one line.
-    password = getpass.getpass("Password: ") if sys.stdin.isatty() else sys.stdin.readline()
+    if args.key:
+        password = args.key
+    else:
+        password = getpass.getpass("Password: ") if sys.stdin.isatty() else sys.stdin.readline()
     password = password.strip()
     if not password:
         print("No password given.")
