@@ -4,7 +4,6 @@ Run:  streamlit run app.py
 """
 from __future__ import annotations
 
-import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -40,12 +39,17 @@ def _iso(d: date | None) -> str | None:
     return d.isoformat() if d else None
 
 
-def _owner_options(*extra: str | None) -> list[str]:
+def _owner_options(*extra: list[str]) -> list[str]:
     names = list(state.team)
-    for n in extra:
-        if n and n not in names:
-            names.append(n)
-    return [UNASSIGNED] + names
+    for group in extra:
+        for n in group:
+            if n and n not in names:
+                names.append(n)
+    return names
+
+
+def _owners_text(names: list[str]) -> str:
+    return ", ".join(names) or "unassigned"
 
 
 # ---------------------------------------------------------------------------
@@ -53,11 +57,11 @@ def _owner_options(*extra: str | None) -> list[str]:
 # ---------------------------------------------------------------------------
 with st.sidebar:
     st.header("Settings")
-    st.write(f"**Model:** `{extractor.model_name()}`")
-    if os.environ.get("ANTHROPIC_API_KEY"):
+    st.write(f"**Provider:** {extractor.provider()} · **Model:** `{extractor.model_name()}`")
+    if extractor.credentials_present():
         st.success("API key loaded from environment")
     else:
-        st.warning("ANTHROPIC_API_KEY not set. Add it to `.env` (or run `ant auth login`).")
+        st.warning("No API key for this provider. Add it to `.env` (see `.env.example`).")
     st.caption(f"Tickets file: `{store.data_path()}`")
     st.write(f"**Team:** {', '.join(state.team)}")
     with st.expander("Reset all data"):
@@ -160,8 +164,8 @@ with tab_post:
                 # what changes, old → new
                 if t and c.action != "create":
                     bits = []
-                    if c.assignee and c.assignee != t.assignee and c.action in ("reassign", "reopen"):
-                        bits.append(f"owner: ~~{t.assignee or 'none'}~~ → **{c.assignee}**")
+                    if c.action in ("reassign", "reopen") and c.assignees and set(c.assignees) != set(t.assignees):
+                        bits.append(f"owner: ~~{_owners_text(t.assignees)}~~ → **{_owners_text(c.assignees)}**")
                     if c.due_date and c.due_date != t.due_date:
                         bits.append(f"due: ~~{t.due_date or 'none'}~~ → **{c.due_date}**")
                     if c.status and c.status != t.status:
@@ -179,10 +183,10 @@ with tab_post:
                         cols[1].text_input("Title", value=c.title or "", key=f"title-{k}")
                     else:
                         cols[1].text_input("Title", value=t.title if t else "", key=f"title-{k}", disabled=True)
-                    opts = _owner_options(c.assignee)
-                    owner_now = c.assignee if c.action in ("create", "reassign", "reopen") else (t.assignee if t else None)
-                    cols[2].selectbox(
-                        "Owner", opts, index=opts.index(owner_now) if owner_now in opts else 0, key=f"own-{k}",
+                    owners_now = c.assignees if c.action in ("create", "reassign") else (
+                        c.assignees or (t.assignees if t else []))
+                    cols[2].multiselect(
+                        "Owners", _owner_options(owners_now), default=owners_now, key=f"own-{k}",
                         disabled=c.action not in ("create", "reassign", "reopen"),
                     )
                     due_now = c.due_date or (t.due_date if t else None)
@@ -198,7 +202,7 @@ with tab_post:
                     )
                 else:
                     st.caption(
-                        f"{'Applied' if rc.include else 'Removed by lead'} · owner: {c.assignee or '-'} · "
+                        f"{'Applied' if rc.include else 'Removed by lead'} · owners: {_owners_text(c.assignees)} · "
                         f"due: {c.due_date or '-'} · status: {c.status or '-'}"
                     )
 
@@ -220,8 +224,7 @@ with tab_post:
                     if c.action == "create":
                         c.title = ss.get(f"title-{k}", c.title) or c.title
                     if c.action in ("create", "reassign", "reopen"):
-                        owner = ss.get(f"own-{k}")
-                        c.assignee = None if owner in (None, UNASSIGNED) else owner
+                        c.assignees = list(ss.get(f"own-{k}", c.assignees))
                     if c.action in ("create", "update", "update_timeline", "reopen"):
                         c.due_date = _iso(ss.get(f"due-{k}"))
                     if c.action in ("create", "update"):
@@ -245,15 +248,18 @@ with tab_tickets:
     else:
         f1, f2 = st.columns(2)
         show_status = f1.multiselect("Status", list(STATUSES), default=[x for x in STATUSES if x != "closed"])
-        owners = sorted({t.assignee or UNASSIGNED for t in state.tickets})
-        show_owner = f2.multiselect("Assigned to", owners, default=owners)
-        shown = [t for t in state.tickets if t.status in show_status and (t.assignee or UNASSIGNED) in show_owner]
+        owners = sorted({n for t in state.tickets for n in (t.assignees or [UNASSIGNED])})
+        show_owner = set(f2.multiselect("Assigned to", owners, default=owners))
+        shown = [
+            t for t in state.tickets
+            if t.status in show_status and show_owner & set(t.assignees or [UNASSIGNED])
+        ]
 
         st.dataframe(
             [
                 {
                     "Ticket": t.id, "Title": t.title, "Description": t.description,
-                    "Started on": t.started_on, "Due": t.due_date or "", "Assigned to": t.assignee or "",
+                    "Started on": t.started_on, "Due": t.due_date or "", "Assigned to": t.owners,
                     "Status": t.status,
                 }
                 for t in shown
@@ -262,14 +268,13 @@ with tab_tickets:
         )
 
         for t in shown:
-            with st.expander(f"{t.id} · {t.title} — {t.assignee or 'unassigned'} · {t.status}"):
+            with st.expander(f"{t.id} · {t.title} — {_owners_text(t.assignees)} · {t.status}"):
                 with st.form(f"edit-{t.id}"):
                     title = st.text_input("Title", t.title)
                     desc = st.text_area("Description", t.description, height=80)
                     a, b, c_, d = st.columns(4)
-                    opts = _owner_options(t.assignee)
-                    owner = a.selectbox("Assigned to", opts, index=opts.index(t.assignee) if t.assignee else 0)
-                    new_person = a.text_input("…or a new person", "")
+                    owners_sel = a.multiselect("Assigned to", _owner_options(t.assignees), default=t.assignees)
+                    new_people = a.text_input("Add new people (comma separated)", "")
                     status = b.selectbox("Status", list(STATUSES), index=STATUSES.index(t.status))
                     started = c_.date_input("Started on", _d(t.started_on), format="YYYY-MM-DD")
                     due = d.date_input("Due (clear for none)", _d(t.due_date), format="YYYY-MM-DD")
@@ -278,7 +283,9 @@ with tab_tickets:
                         store.lead_edit(
                             state, t.id, note=note,
                             title=title.strip() or t.title, description=desc.strip(),
-                            assignee=new_person.strip() or (None if owner == UNASSIGNED else owner),
+                            assignees=list(dict.fromkeys(
+                                owners_sel + [n.strip() for n in new_people.split(",") if n.strip()]
+                            )),
                             status=status, started_on=_iso(started) or t.started_on, due_date=_iso(due),
                         )
                         store.save(state)

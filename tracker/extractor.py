@@ -38,6 +38,11 @@ Matching to existing tickets (most important):
 What counts as an action item:
 - Include: work someone committed to, bugs someone owns, problems raised that need an owner,
   blockers being chased, reviews someone was asked to do, follow-ups someone promised (e.g. "I'll send a doc").
+- Include work the lead hands out, even when the people only answer "yeah"
+  (e.g. "Priya and Dev are on it for the next two weeks" is a ticket owned by both).
+  Projects and multi-week efforts count; a deadline like "for the next two weeks" is a due date.
+- Include proposals for future work ("we should do a retro next week"). The owner is whoever
+  will drive it: the person proposing it if they are the lead, otherwise nobody.
 - Include things raised but parked ("let's talk about it after") as an open ticket with no owner,
   and say it was parked in reasoning.
 - Include work reported as already finished when first mentioned only if it is a real task worth
@@ -48,8 +53,9 @@ What counts as an action item:
 Owners:
 - The owner is whoever ends up accepting the work. When one person offers and another takes it,
   the person who takes it is the owner.
+- A ticket can have several owners when the work is explicitly shared; list all of them.
 - Use short names: Arjun, Priya, Dev (also called Devansh), Sana, or a new person if they take work.
-- "Someone should" means no owner (null).
+- "Someone should" means no owner (empty list).
 
 Dates:
 - The standup date is given. Copy the spoken words for a deadline into due_phrase, and resolve them
@@ -58,6 +64,9 @@ Dates:
 - A statement that moves several people's or tickets' work (e.g. "anything of hers rolls to Monday")
   produces one update_timeline per affected open ticket.
 - No date said means due_date null. Never invent one.
+- When you reopen a ticket, its old deadline no longer applies: give a new due_date only if one was said.
+- A relative period ("next week", "for the next two weeks") resolves to its last working day;
+  put the words in due_phrase so the lead can check.
 
 Evidence:
 - For every change, copy the exact sentences from the transcript that justify it, prefixed with
@@ -75,7 +84,7 @@ def _render_tickets(state: TrackerState) -> str:
     for t in state.tickets:
         recent = [q for h in t.history[-3:] for q in h.quotes][-3:]
         lines.append(
-            f"- {t.id} | {t.title} | status={t.status} | owner={t.assignee or 'none'} "
+            f"- {t.id} | {t.title} | status={t.status} | owners={t.owners or 'none'} "
             f"| due={t.due_date or 'none'} | started={t.started_on}\n"
             f"  description: {t.description or '-'}\n"
             + "".join(f"  said earlier: {q}\n" for q in recent)
@@ -93,8 +102,22 @@ def build_user_message(state: TrackerState, transcript: str, standup: date) -> s
     )
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+
+
+def provider() -> str:
+    return os.environ.get("LLM_PROVIDER", "anthropic").strip().lower()
+
+
 def model_name() -> str:
-    return os.environ.get("CLAUDE_MODEL", DEFAULT_MODEL)
+    if provider() == "gemini":
+        return os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+    return os.environ.get("CLAUDE_MODEL") or DEFAULT_MODEL
+
+
+def credentials_present() -> bool:
+    key = "GEMINI_API_KEY" if provider() == "gemini" else "ANTHROPIC_API_KEY"
+    return bool(os.environ.get(key))
 
 
 class ExtractionError(RuntimeError):
@@ -102,6 +125,48 @@ class ExtractionError(RuntimeError):
 
 
 def extract(state: TrackerState, transcript: str, standup: date) -> list[ProposedChange]:
+    if provider() == "gemini":
+        return _extract_gemini(state, transcript, standup)
+    return _extract_claude(state, transcript, standup)
+
+
+def _extract_gemini(state: TrackerState, transcript: str, standup: date) -> list[ProposedChange]:
+    from google import genai
+    from google.genai import errors, types
+
+    # Reads GEMINI_API_KEY. Retries overload/rate-limit errors with exponential backoff.
+    client = genai.Client(
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(
+                attempts=6, initial_delay=2.0, max_delay=60.0, http_status_codes=[429, 500, 503, 504]
+            )
+        )
+    )
+    try:
+        response = client.models.generate_content(
+            model=model_name(),
+            contents=build_user_message(state, transcript, standup),
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                response_mime_type="application/json",
+                response_schema=Extraction,
+                temperature=0,
+            ),
+        )
+    except errors.APIError as e:
+        raise ExtractionError(f"Gemini API error {e.code}: {e.message}") from e
+
+    parsed = response.parsed
+    if parsed is None:
+        try:
+            parsed = Extraction.model_validate_json(response.text or "")
+        except ValueError as e:
+            reason = response.candidates[0].finish_reason if response.candidates else "unknown"
+            raise ExtractionError(f"Gemini did not return valid structured output (finish reason: {reason}).") from e
+    return parsed.changes
+
+
+def _extract_claude(state: TrackerState, transcript: str, standup: date) -> list[ProposedChange]:
     client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY or an `ant auth login` profile
     try:
         response = client.beta.messages.parse(

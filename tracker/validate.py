@@ -7,13 +7,22 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from difflib import SequenceMatcher
 from typing import Optional
 
 from . import dates
 from .models import ProposedChange, ReviewedChange, TrackerState
 
 NAME_ALIASES = {"devansh": "Dev"}
+
+# Words that say what kind of work it is, not which work it is. Ignored when
+# looking for duplicates, so "Investigate slow Atlas login" and
+# "Investigate search latency" are not treated as the same ticket.
+GENERIC_WORDS = {
+    "a", "an", "the", "of", "in", "on", "for", "to", "and", "with", "from", "by", "at", "is",
+    "fix", "fixing", "investigate", "investigation", "look", "into", "update", "updating", "review",
+    "reviewing", "send", "write", "add", "develop", "build", "implement", "resolve", "finish",
+    "bug", "issue", "problem", "ticket", "task", "feature", "work", "item", "pr", "doc", "docs",
+}
 
 
 def _norm(s: str) -> str:
@@ -43,15 +52,24 @@ def canonical_name(name: Optional[str], team: list[str]) -> Optional[str]:
     return n
 
 
-def _similar(a: str, b: str) -> float:
-    return SequenceMatcher(None, _norm(a), _norm(b)).ratio()
+def _key_words(title: str) -> set[str]:
+    return {w for w in _norm(title).split() if w not in GENERIC_WORDS and len(w) > 1}
+
+
+def _overlap(a: str, b: str) -> float:
+    """Share of the shorter title's meaningful words that also appear in the other title."""
+    wa, wb = _key_words(a), _key_words(b)
+    if not wa or not wb:
+        return 0.0
+    return len(wa & wb) / min(len(wa), len(wb))
 
 
 def review(changes: list[ProposedChange], state: TrackerState, transcript: str, standup: date) -> list[ReviewedChange]:
     out: list[ReviewedChange] = []
     for c in changes:
         flags: list[str] = []
-        c.assignee = canonical_name(c.assignee, state.team)
+        c.assignees = [n for n in (canonical_name(x, state.team) for x in c.assignees) if n]
+        c.assignees = list(dict.fromkeys(c.assignees))  # drop repeats, keep order
 
         # 1. Grounding: every quote must really be in the transcript.
         if not c.evidence:
@@ -66,8 +84,7 @@ def review(changes: list[ProposedChange], state: TrackerState, transcript: str, 
             if not c.title:
                 flags.append("New ticket has no title.")
             for other in state.tickets:
-                score = _similar(c.title or "", other.title)
-                if score >= 0.6:
+                if _overlap(c.title or "", other.title) >= 0.6:
                     flags.append(f"Looks like existing {other.id} “{other.title}” ({other.status}). Duplicate?")
         else:
             if t is None:
@@ -77,13 +94,17 @@ def review(changes: list[ProposedChange], state: TrackerState, transcript: str, 
             elif c.action == "close" and t.status == "closed":
                 flags.append(f"{t.id} is already closed.")
 
-        if c.action == "reassign" and t is not None and c.assignee == t.assignee:
-            flags.append("Reassign to the person who already owns it.")
+        if c.action == "reassign":
+            if not c.assignees:
+                flags.append("Reassign without a new owner; the ticket will become unassigned.")
+            elif t is not None and set(c.assignees) == set(t.assignees):
+                flags.append("Reassign to the people who already own it.")
 
         # 3. Owner should be someone we know.
-        if c.assignee and c.assignee not in state.team:
-            flags.append(f"“{c.assignee}” is not on the team list yet; approving adds them.")
-        if c.action == "create" and not c.assignee and c.status != "closed":
+        for name in c.assignees:
+            if name not in state.team:
+                flags.append(f"“{name}” is not on the team list yet; approving adds them.")
+        if c.action == "create" and not c.assignees and c.status != "closed":
             flags.append("No owner was named.")
 
         # 4. Dates: recompute what we can, keep the model's answer otherwise.

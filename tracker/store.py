@@ -52,7 +52,7 @@ def apply_change(state: TrackerState, c: ProposedChange, standup_date: str) -> O
             title=c.title or "(untitled)",
             description=c.description or "",
             status=c.status or "open",
-            assignee=c.assignee,
+            assignees=list(c.assignees),
             started_on=standup_date,
             due_date=c.due_date,
         )
@@ -61,7 +61,7 @@ def apply_change(state: TrackerState, c: ProposedChange, standup_date: str) -> O
             t.closed_on = standup_date
         t.history.append(entry)
         state.tickets.append(t)
-        _add_to_team(state, c.assignee)
+        _add_to_team(state, c.assignees)
         return t
 
     t = get_ticket(state, c.ticket_id)
@@ -81,18 +81,20 @@ def apply_change(state: TrackerState, c: ProposedChange, standup_date: str) -> O
     elif c.action == "update_timeline":
         t.due_date = c.due_date
     elif c.action == "reassign":
-        t.assignee = c.assignee
-        _add_to_team(state, c.assignee)
+        t.assignees = list(c.assignees)
+        _add_to_team(state, c.assignees)
     elif c.action == "close":
         t.status = "closed"
         t.closed_on = standup_date
     elif c.action == "reopen":
         t.status = c.status if c.status and c.status != "closed" else "in_progress"
         t.closed_on = None
-        if c.due_date:
-            t.due_date = c.due_date
-        if c.assignee:
-            t.assignee = c.assignee
+        # The old deadline belonged to the work that was finished; a reopened ticket
+        # only has a due date if one was given today.
+        t.due_date = c.due_date
+        if c.assignees:
+            t.assignees = list(c.assignees)
+            _add_to_team(state, c.assignees)
 
     t.history.append(entry)
     return t
@@ -128,7 +130,7 @@ def lead_edit(state: TrackerState, ticket_id: str, note: str = "", **fields) -> 
         t.closed_on = date.today().isoformat()
     if t.status != "closed":
         t.closed_on = None
-    _add_to_team(state, t.assignee)
+    _add_to_team(state, t.assignees)
     t.history.append(
         EvidenceEntry(
             date=date.today().isoformat(),
@@ -144,6 +146,7 @@ def delete_ticket(state: TrackerState, ticket_id: str) -> None:
     state.tickets = [t for t in state.tickets if t.id != ticket_id]
 
 
-def _add_to_team(state: TrackerState, name: Optional[str]) -> None:
-    if name and name not in state.team:
-        state.team.append(name)
+def _add_to_team(state: TrackerState, names: list[str]) -> None:
+    for name in names:
+        if name and name not in state.team:
+            state.team.append(name)

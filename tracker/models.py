@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Action = Literal["create", "update", "update_timeline", "close", "reassign", "reopen"]
 Status = Literal["open", "in_progress", "in_review", "blocked", "closed"]
@@ -28,8 +28,9 @@ class ProposedChange(BaseModel):
     description: Optional[str] = Field(
         description="1-3 sentence description of the work and its context. For create, or when an update adds useful context."
     )
-    assignee: Optional[str] = Field(
-        description="Person who owns the work. For create/reassign. Use the team member's short name. null if nobody owns it."
+    assignees: list[str] = Field(
+        description="Everyone who owns the work (usually one person, sometimes several). For create, reassign, "
+        "and reopen if the owner changed. Short names. Empty list if nobody owns it or the owner is unchanged."
     )
     status: Optional[Status] = Field(
         description="New status for create/update. Leave null for close/reopen (implied) or if unchanged."
@@ -67,11 +68,25 @@ class Ticket(BaseModel):
     title: str
     description: str = ""
     status: Status = "open"
-    assignee: Optional[str] = None
+    assignees: list[str] = []
     started_on: str                     # YYYY-MM-DD, date it was first raised
     due_date: Optional[str] = None      # YYYY-MM-DD
     closed_on: Optional[str] = None
     history: list[EvidenceEntry] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade_single_assignee(cls, data):
+        # Files saved before multi-owner support have "assignee": "Dev".
+        if isinstance(data, dict) and "assignee" in data and "assignees" not in data:
+            data = dict(data)
+            one = data.pop("assignee")
+            data["assignees"] = [one] if one else []
+        return data
+
+    @property
+    def owners(self) -> str:
+        return ", ".join(self.assignees)
 
 
 class ReviewedChange(BaseModel):

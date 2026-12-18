@@ -1,0 +1,974 @@
+{
+  "team": [
+    "Arjun",
+    "Priya",
+    "Dev",
+    "Sana",
+    "Rohan"
+  ],
+  "lead": "Arjun",
+  "next_id": 12,
+  "tickets": [
+    {
+      "id": "T-001",
+      "title": "Investigate search latency",
+      "description": "Search latency fix is ready and currently in review with Dev.",
+      "status": "closed",
+      "assignee": "Arjun",
+      "started_on": "2025-10-13",
+      "due_date": "2025-10-15",
+      "closed_on": "2025-10-16",
+      "history": [
+        {
+          "date": "2025-10-13",
+          "action": "create",
+          "quotes": [
+            "Arjun: Search latency, still on it.",
+            "Arjun: I thought it was the query but I'm not sure anymore, I'll know by tonight.",
+            "Arjun: Should have a fix today, maybe tomorrow worst case."
+          ],
+          "note": "Arjun is actively working on the search latency fix with a hedged deadline resolved to the earlier date.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-14",
+          "action": "update",
+          "quotes": [
+            "Arjun: Turns out it's the index, not the query, so the fix is a bit bigger than I thought."
+          ],
+          "note": "Arjun determined the issue is with the index rather than the query, providing new context on the scope of the fix.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-14",
+          "action": "update_timeline",
+          "quotes": [
+            "Arjun: Tomorrow, probably."
+          ],
+          "note": "Arjun moved the expected fix to tomorrow, hedging with 'probably'.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-15",
+          "action": "update",
+          "quotes": [
+            "Arjun: Morning. Search fix is in review, finally.",
+            "Dev: Yeah, I'll review Arjun's search PR today."
+          ],
+          "note": "The search latency fix has moved to review with Dev agreeing to review it today, so existing ticket T-001 is updated.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-16",
+          "action": "close",
+          "quotes": [
+            "Dev: Oh, and the search PR, I reviewed it, left two comments, nothing big, Arjun you can just merge.",
+            "Arjun: Already did. Search is merged, I'm watching the numbers, so far so good."
+          ],
+          "note": "Dev completed the review and Arjun merged the PR, finishing the work on search latency.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-002",
+      "title": "Fix auth bug from support ticket",
+      "description": "Resolve authentication bug (PAY-231), confirmed to be token refresh; PR is ready and waiting on Priya's review.",
+      "status": "closed",
+      "assignee": "Dev",
+      "started_on": "2025-10-13",
+      "due_date": "2025-10-14",
+      "closed_on": "2025-10-17",
+      "history": [
+        {
+          "date": "2025-10-13",
+          "action": "create",
+          "quotes": [
+            "Priya: Um, so the auth bug from yesterday, the one from the support ticket? I can pick that up. I mean, actually, Dev, you were in that code last week for the refresh thing, right? Do you want it?",
+            "Dev: Yeah, I had context. I'll take it.",
+            "Dev: Pretty sure it's the token refresh, same area.",
+            "Arjun: Cool, Dev on auth then."
+          ],
+          "note": "Dev agreed to take over the auth bug due to recent context in that code.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-14",
+          "action": "update",
+          "quotes": [
+            "Dev: Confirmed it's token refresh, fix is going out today, I just need Priya to glance at the PR.",
+            "Priya: I'll look at Dev's PR after this."
+          ],
+          "note": "Dev confirmed the bug and put up a PR that Priya agreed to review, moving the ticket to in_review.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-14",
+          "action": "update_timeline",
+          "quotes": [
+            "Dev: Confirmed it's token refresh, fix is going out today, I just need Priya to glance at the PR."
+          ],
+          "note": "Dev committed to getting the fix out today, establishing a deadline.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-15",
+          "action": "close",
+          "quotes": [
+            "Dev: Auth is done, by the way, deployed last night, Priya looked at it."
+          ],
+          "note": "The auth bug fix was reviewed by Priya and deployed last night, so the work is completed.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-16",
+          "action": "reopen",
+          "quotes": [
+            "Dev: Hey. Okay, so, bad news, 231 is back. Different cause this time, it's the session cookie, not the refresh. Someone reported it last night. I'm on it, should be quick now that I know where to look."
+          ],
+          "note": "Dev reported that PAY-231 has recurred due to a session cookie issue and that he is actively working on it, reopening the ticket.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-17",
+          "action": "close",
+          "quotes": [
+            "Dev: Auth is fixed, for real this time.",
+            "Dev: Monitored overnight, clean, no reports.",
+            "Dev: I'm done with 231 unless it comes back a third time."
+          ],
+          "note": "Dev confirmed PAY-231 is resolved and monitored cleanly overnight.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-003",
+      "title": "Hermes staging deploy",
+      "description": "Hermes staging deploy remains blocked by expired cert, but infra responded that the cert will be completed tomorrow morning.",
+      "status": "closed",
+      "assignee": "Sana",
+      "started_on": "2025-10-13",
+      "due_date": null,
+      "closed_on": "2025-10-15",
+      "history": [
+        {
+          "date": "2025-10-13",
+          "action": "create",
+          "quotes": [
+            "Sana: So, the Hermes staging deploy is blocked.",
+            "Sana: The cert expired over the weekend, I only found out when the deploy failed this morning.",
+            "Sana: It's with infra, I've pinged them in the channel, no reply yet."
+          ],
+          "note": "Sana is handling the deploy, which is currently blocked by an expired cert with infra.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-14",
+          "action": "update",
+          "quotes": [
+            "Sana: Infra got back.",
+            "Sana: They say the cert will be done tomorrow morning."
+          ],
+          "note": "Infra responded with an estimated time for resolving the blocker, providing new context on the ticket.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-15",
+          "action": "close",
+          "quotes": [
+            "Sana: Cert's in.",
+            "Sana: Hermes staging deploy went out this morning, all green."
+          ],
+          "note": "The cert issue was resolved and the Hermes staging deploy was completed successfully this morning.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-004",
+      "title": "Fix flaky test in CI",
+      "description": "Investigate recurring timeout failures in CI tests that failed twice yesterday.",
+      "status": "open",
+      "assignee": null,
+      "started_on": "2025-10-13",
+      "due_date": null,
+      "closed_on": null,
+      "history": [
+        {
+          "date": "2025-10-13",
+          "action": "create",
+          "quotes": [
+            "Sana: Should we do something about the flaky test in CI? It failed twice yesterday, and both times it was the same timeout.",
+            "Arjun: Hmm. Let's talk about it after, not now."
+          ],
+          "note": "This issue was raised and parked for discussion after standup, so it is created as open with no owner.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-005",
+      "title": "Develop export feature",
+      "description": "Implement the export feature, with the target completion date set to next Monday.",
+      "status": "in_progress",
+      "assignee": "Priya",
+      "started_on": "2025-10-13",
+      "due_date": "2025-10-22",
+      "closed_on": null,
+      "history": [
+        {
+          "date": "2025-10-13",
+          "action": "create",
+          "quotes": [
+            "Priya: I'll start on the export feature.",
+            "Priya: We said Friday for that, but honestly with the auth thing moving around and me losing this morning to it, Monday is more realistic.",
+            "Arjun: Fine, Monday."
+          ],
+          "note": "Priya is starting the export feature with an agreed deadline of next Monday.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-16",
+          "action": "update_timeline",
+          "quotes": [
+            "Priya: Which means, um, export is going to slip. Falcon ate my week, basically, the kickoff alone was three hours. Say Wednesday?",
+            "Arjun: Wednesday's fine."
+          ],
+          "note": "Priya pushed the export feature deadline to next Wednesday due to Falcon kickoff commitments, which Arjun approved.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-006",
+      "title": "Resolve customer CSV encoding issue",
+      "description": "Respond to a customer email regarding a CSV encoding issue.",
+      "status": "closed",
+      "assignee": "Dev",
+      "started_on": "2025-10-13",
+      "due_date": null,
+      "closed_on": "2025-10-13",
+      "history": [
+        {
+          "date": "2025-10-13",
+          "action": "create",
+          "quotes": [
+            "Dev: Oh, the customer who emailed about the CSV thing, the encoding issue, I replied last night, that's done."
+          ],
+          "note": "Dev reported completing this customer support task, so it is recorded directly as closed.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-007",
+      "title": "Fix links in onboarding documentation",
+      "description": "Rohan has drafted updates to the onboarding doc and is sending it to Priya for review.",
+      "status": "in_review",
+      "assignee": "Rohan",
+      "started_on": "2025-10-13",
+      "due_date": null,
+      "closed_on": null,
+      "history": [
+        {
+          "date": "2025-10-13",
+          "action": "create",
+          "quotes": [
+            "Priya: The onboarding doc is out of date.",
+            "Priya: I noticed when support asked for it, half the links are dead.",
+            "Arjun: Someone should fix that at some point."
+          ],
+          "note": "Arjun indicated that someone should fix the documentation, leaving it unassigned and open.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-16",
+          "action": "reassign",
+          "quotes": [
+            "Rohan: Um, I can take the onboarding doc, if that's still a thing? I was going to read it anyway, so I'll notice what's wrong.",
+            "Arjun: It's still a thing. Yes, take it. Good. Okay, that's it."
+          ],
+          "note": "Rohan volunteered to take ownership of updating the onboarding documentation, which Arjun approved.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-17",
+          "action": "update",
+          "quotes": [
+            "Rohan: Onboarding doc, I've got a draft, I'll send it to Priya to check, since she flagged it.",
+            "Priya: Sure."
+          ],
+          "note": "Rohan has prepared a draft and is handing it off to Priya for review, moving the ticket into review.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-008",
+      "title": "Investigate slow Atlas login",
+      "description": "Investigate reported slow Atlas login performance, which may or may not be related to PAY-231.",
+      "status": "closed",
+      "assignee": "Dev",
+      "started_on": "2025-10-14",
+      "due_date": null,
+      "closed_on": "2025-10-15",
+      "history": [
+        {
+          "date": "2025-10-14",
+          "action": "create",
+          "quotes": [
+            "Dev: Also, someone pinged me about the Atlas login being slow.",
+            "Dev: Might be related to 231, might not. I'll look after."
+          ],
+          "note": "Dev agreed to investigate incoming reports of slow Atlas logins.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-15",
+          "action": "close",
+          "quotes": [
+            "Dev: The Atlas login thing was unrelated, it was just a slow query on the roles table, I fixed it while I was in there."
+          ],
+          "note": "Dev identified the slow Atlas login cause as a slow query on the roles table and fixed it.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-009",
+      "title": "Send Falcon kickoff doc",
+      "description": "Prepare and send documentation ahead of the Falcon kickoff meeting scheduled for Thursday.",
+      "status": "open",
+      "assignee": "Arjun",
+      "started_on": "2025-10-15",
+      "due_date": "2025-10-15",
+      "closed_on": null,
+      "history": [
+        {
+          "date": "2025-10-15",
+          "action": "create",
+          "quotes": [
+            "Priya: Is there a doc or anything?",
+            "Arjun: I'll send something tonight."
+          ],
+          "note": "Arjun committed to sending a doc tonight ahead of Thursday's Falcon kickoff meeting.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-010",
+      "title": "Fix Hermes retry bug APP-402",
+      "description": "Fix Hermes bug (APP-402) where it retries indefinitely on a 400 error.",
+      "status": "in_progress",
+      "assignee": "Sana",
+      "started_on": "2025-10-16",
+      "due_date": "2025-10-20",
+      "closed_on": null,
+      "history": [
+        {
+          "date": "2025-10-16",
+          "action": "create",
+          "quotes": [
+            "Sana: I'm picking up the Hermes retry bug, APP-402, the one where it retries forever on a 400. Should be done tomorrow, it's small."
+          ],
+          "note": "Sana started working on APP-402 to resolve infinite retries on HTTP 400, due tomorrow.",
+          "source": "llm"
+        },
+        {
+          "date": "2025-10-17",
+          "action": "update_timeline",
+          "quotes": [
+            "Arjun: Sana's out sick, she messaged this morning, so anything of hers rolls to Monday."
+          ],
+          "note": "Sana is out sick and her active Hermes retry task is rolled over to Monday.",
+          "source": "llm"
+        }
+      ]
+    },
+    {
+      "id": "T-011",
+      "title": "Review Falcon schema draft",
+      "description": "Review the Falcon schema draft that Priya posted in the channel.",
+      "status": "open",
+      "assignee": "Dev",
+      "started_on": "2025-10-17",
+      "due_date": "2025-10-17",
+      "closed_on": null,
+      "history": [
+        {
+          "date": "2025-10-17",
+          "action": "create",
+          "quotes": [
+            "Priya: Falcon schema draft is up, I put it in the channel. Dev's reviewing.",
+            "Dev: Yeah, today, after lunch."
+          ],
+          "note": "Dev committed to reviewing Priya's Falcon schema draft today after lunch.",
+          "source": "llm"
+        }
+      ]
+    }
+  ],
+  "standups": {
+    "2025-10-13": {
+      "date": "2025-10-13",
+      "transcript": "Arjun: Okay, let's go, I've got a call at ten fifteen. I'll start. Search latency, still on it. I thought it was the query but I'm not sure anymore, I'll know by tonight. Should have a fix today, maybe tomorrow worst case. Priya?\nPriya: Um, so the auth bug from yesterday, the one from the support ticket? I can pick that up. I mean, actually, Dev, you were in that code last week for the refresh thing, right? Do you want it?\nDev: Yeah, I had context. I'll take it. Pretty sure it's the token refresh, same area.\nArjun: Cool, Dev on auth then. Sana?\nSana: So, the Hermes staging deploy is blocked. The cert expired over the weekend, I only found out when the deploy failed this morning. It's with infra, I've pinged them in the channel, no reply yet.\nArjun: Right, that's not ours then. Just keep on them. Anything else?\nSana: No, that's it for me. Oh, actually, one thing. Should we do something about the flaky test in CI? It failed twice yesterday, and both times it was the same timeout.\nArjun: Hmm. Let's talk about it after, not now. Priya, since you're off auth?\nPriya: Yeah, so I'm free now. I'll start on the export feature. We said Friday for that, but honestly with the auth thing moving around and me losing this morning to it, Monday is more realistic.\nArjun: Fine, Monday. Dev, anything else?\nDev: Oh, the customer who emailed about the CSV thing, the encoding issue, I replied last night, that's done. Nothing else.\nPriya: One more from me, sorry. The onboarding doc is out of date. I noticed when support asked for it, half the links are dead.\nArjun: Noted. Someone should fix that at some point. Okay, that's it, go.\n",
+      "state": "approved",
+      "changes": [
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Investigate search latency",
+            "description": "Investigate and resolve search latency issues, which Arjun initially thought were query-related.",
+            "assignee": "Arjun",
+            "status": "in_progress",
+            "due_phrase": "today, maybe tomorrow worst case",
+            "due_date": "2025-10-13",
+            "evidence": [
+              "Arjun: Search latency, still on it.",
+              "Arjun: I thought it was the query but I'm not sure anymore, I'll know by tonight.",
+              "Arjun: Should have a fix today, maybe tomorrow worst case."
+            ],
+            "reasoning": "Arjun is actively working on the search latency fix with a hedged deadline resolved to the earlier date."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Fix auth bug from support ticket",
+            "description": "Resolve the authentication issue raised via a support ticket, suspected to be in the token refresh area.",
+            "assignee": "Dev",
+            "status": "in_progress",
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Priya: Um, so the auth bug from yesterday, the one from the support ticket? I can pick that up. I mean, actually, Dev, you were in that code last week for the refresh thing, right? Do you want it?",
+              "Dev: Yeah, I had context. I'll take it.",
+              "Dev: Pretty sure it's the token refresh, same area.",
+              "Arjun: Cool, Dev on auth then."
+            ],
+            "reasoning": "Dev agreed to take over the auth bug due to recent context in that code."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Hermes staging deploy",
+            "description": "Deploy to staging is blocked due to an expired certificate over the weekend, waiting on infra response.",
+            "assignee": "Sana",
+            "status": "blocked",
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Sana: So, the Hermes staging deploy is blocked.",
+              "Sana: The cert expired over the weekend, I only found out when the deploy failed this morning.",
+              "Sana: It's with infra, I've pinged them in the channel, no reply yet."
+            ],
+            "reasoning": "Sana is handling the deploy, which is currently blocked by an expired cert with infra."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Fix flaky test in CI",
+            "description": "Investigate recurring timeout failures in CI tests that failed twice yesterday.",
+            "assignee": null,
+            "status": "open",
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Sana: Should we do something about the flaky test in CI? It failed twice yesterday, and both times it was the same timeout.",
+              "Arjun: Hmm. Let's talk about it after, not now."
+            ],
+            "reasoning": "This issue was raised and parked for discussion after standup, so it is created as open with no owner."
+          },
+          "flags": [
+            "No owner was named."
+          ],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Develop export feature",
+            "description": "Implement the export feature, with the target completion date set to next Monday.",
+            "assignee": "Priya",
+            "status": "in_progress",
+            "due_phrase": "Monday",
+            "due_date": "2025-10-20",
+            "evidence": [
+              "Priya: I'll start on the export feature.",
+              "Priya: We said Friday for that, but honestly with the auth thing moving around and me losing this morning to it, Monday is more realistic.",
+              "Arjun: Fine, Monday."
+            ],
+            "reasoning": "Priya is starting the export feature with an agreed deadline of next Monday."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Resolve customer CSV encoding issue",
+            "description": "Respond to a customer email regarding a CSV encoding issue.",
+            "assignee": "Dev",
+            "status": "closed",
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Dev: Oh, the customer who emailed about the CSV thing, the encoding issue, I replied last night, that's done."
+            ],
+            "reasoning": "Dev reported completing this customer support task, so it is recorded directly as closed."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Fix links in onboarding documentation",
+            "description": "Update outdated onboarding documentation and repair broken links noticed when requested by support.",
+            "assignee": null,
+            "status": "open",
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Priya: The onboarding doc is out of date.",
+              "Priya: I noticed when support asked for it, half the links are dead.",
+              "Arjun: Someone should fix that at some point."
+            ],
+            "reasoning": "Arjun indicated that someone should fix the documentation, leaving it unassigned and open."
+          },
+          "flags": [
+            "No owner was named."
+          ],
+          "include": true
+        }
+      ],
+      "model": "gemini-3.8-flash"
+    },
+    "2025-10-14": {
+      "date": "2025-10-14",
+      "transcript": "Arjun: Quick one today. Search, still on it. Turns out it's the index, not the query, so the fix is a bit bigger than I thought. Tomorrow, probably.\nDev: PAY-231, the auth one. Confirmed it's token refresh, fix is going out today, I just need Priya to glance at the PR. Also, someone pinged me about the Atlas login being slow. Might be related to 231, might not. I'll look after.\nArjun: Okay.\nSana: Infra got back. They say the cert will be done tomorrow morning. Nothing else from me.\nPriya: Export's going fine. Still Monday. I'll look at Dev's PR after this.\nArjun: Good. That's it.\n",
+      "state": "approved",
+      "changes": [
+        {
+          "change": {
+            "action": "update",
+            "ticket_id": "T-001",
+            "title": null,
+            "description": "Investigate search latency issues; root cause is identified as the index rather than the query, making the fix larger than expected.",
+            "assignee": null,
+            "status": null,
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Arjun: Turns out it's the index, not the query, so the fix is a bit bigger than I thought."
+            ],
+            "reasoning": "Arjun determined the issue is with the index rather than the query, providing new context on the scope of the fix."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "update_timeline",
+            "ticket_id": "T-001",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": "Tomorrow, probably",
+            "due_date": "2025-10-15",
+            "evidence": [
+              "Arjun: Tomorrow, probably."
+            ],
+            "reasoning": "Arjun moved the expected fix to tomorrow, hedging with 'probably'."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "update",
+            "ticket_id": "T-002",
+            "title": null,
+            "description": "Resolve authentication bug (PAY-231), confirmed to be token refresh; PR is ready and waiting on Priya's review.",
+            "assignee": null,
+            "status": "in_review",
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Dev: Confirmed it's token refresh, fix is going out today, I just need Priya to glance at the PR.",
+              "Priya: I'll look at Dev's PR after this."
+            ],
+            "reasoning": "Dev confirmed the bug and put up a PR that Priya agreed to review, moving the ticket to in_review."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "update_timeline",
+            "ticket_id": "T-002",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": "today",
+            "due_date": "2025-10-14",
+            "evidence": [
+              "Dev: Confirmed it's token refresh, fix is going out today, I just need Priya to glance at the PR."
+            ],
+            "reasoning": "Dev committed to getting the fix out today, establishing a deadline."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Investigate slow Atlas login",
+            "description": "Investigate reported slow Atlas login performance, which may or may not be related to PAY-231.",
+            "assignee": "Dev",
+            "status": "open",
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Dev: Also, someone pinged me about the Atlas login being slow.",
+              "Dev: Might be related to 231, might not. I'll look after."
+            ],
+            "reasoning": "Dev agreed to investigate incoming reports of slow Atlas logins."
+          },
+          "flags": [
+            "Looks like existing T-001 “Investigate search latency” (in_progress). Duplicate?"
+          ],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "update",
+            "ticket_id": "T-003",
+            "title": null,
+            "description": "Hermes staging deploy remains blocked by expired cert, but infra responded that the cert will be completed tomorrow morning.",
+            "assignee": null,
+            "status": null,
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Sana: Infra got back.",
+              "Sana: They say the cert will be done tomorrow morning."
+            ],
+            "reasoning": "Infra responded with an estimated time for resolving the blocker, providing new context on the ticket."
+          },
+          "flags": [],
+          "include": true
+        }
+      ],
+      "model": "gemini-3.8-flash"
+    },
+    "2025-10-15": {
+      "date": "2025-10-15",
+      "transcript": "Arjun: Morning. Search fix is in review, finally. Dev, can you look at it today? It's not big, two files.\nDev: Yeah, I'll review Arjun's search PR today. Auth is done, by the way, deployed last night, Priya looked at it. The Atlas login thing was unrelated, it was just a slow query on the roles table, I fixed it while I was in there.\nArjun: Nice.\nSana: Cert's in. Hermes staging deploy went out this morning, all green. All good.\nArjun: Great. Also, heads up, Falcon kickoff is Thursday, two pm. Priya and Dev, block the afternoon.\nPriya: Okay. Is there a doc or anything?\nArjun: I'll send something tonight.\nPriya: Cool. The Atlas export is still on for Monday.\nArjun: Good. That's it.\n",
+      "state": "approved",
+      "changes": [
+        {
+          "change": {
+            "action": "update",
+            "ticket_id": "T-001",
+            "title": null,
+            "description": "Search latency fix is ready and currently in review with Dev.",
+            "assignee": null,
+            "status": "in_review",
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Arjun: Morning. Search fix is in review, finally.",
+              "Dev: Yeah, I'll review Arjun's search PR today."
+            ],
+            "reasoning": "The search latency fix has moved to review with Dev agreeing to review it today, so existing ticket T-001 is updated."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "close",
+            "ticket_id": "T-002",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Dev: Auth is done, by the way, deployed last night, Priya looked at it."
+            ],
+            "reasoning": "The auth bug fix was reviewed by Priya and deployed last night, so the work is completed."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "close",
+            "ticket_id": "T-008",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Dev: The Atlas login thing was unrelated, it was just a slow query on the roles table, I fixed it while I was in there."
+            ],
+            "reasoning": "Dev identified the slow Atlas login cause as a slow query on the roles table and fixed it."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "close",
+            "ticket_id": "T-003",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Sana: Cert's in.",
+              "Sana: Hermes staging deploy went out this morning, all green."
+            ],
+            "reasoning": "The cert issue was resolved and the Hermes staging deploy was completed successfully this morning."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Send Falcon kickoff doc",
+            "description": "Prepare and send documentation ahead of the Falcon kickoff meeting scheduled for Thursday.",
+            "assignee": "Arjun",
+            "status": "open",
+            "due_phrase": "tonight",
+            "due_date": "2025-10-15",
+            "evidence": [
+              "Priya: Is there a doc or anything?",
+              "Arjun: I'll send something tonight."
+            ],
+            "reasoning": "Arjun committed to sending a doc tonight ahead of Thursday's Falcon kickoff meeting."
+          },
+          "flags": [],
+          "include": true
+        }
+      ],
+      "model": "gemini-3.8-flash"
+    },
+    "2025-10-16": {
+      "date": "2025-10-16",
+      "transcript": "Arjun: So, before we start, Rohan's starting today. Intern, final year, he's with us till December. He's sitting with Sana this week, so Sana, be nice. Say hi, Rohan.\nRohan: Hi everyone.\nDev: Hey. Okay, so, bad news, 231 is back. Different cause this time, it's the session cookie, not the refresh. Someone reported it last night. I'm on it, should be quick now that I know where to look. Oh, and the search PR, I reviewed it, left two comments, nothing big, Arjun you can just merge.\nArjun: Already did. Search is merged, I'm watching the numbers, so far so good. Falcon. For Rohan's benefit: Falcon is the payments DB migration, we're moving off the old schema. Priya and Dev are on it for the next two weeks. Dev, you're splitting with 231 until that's closed, then full time.\nDev: Yeah.\nPriya: Yeah. Which means, um, export is going to slip. Falcon ate my week, basically, the kickoff alone was three hours. Say Wednesday?\nArjun: Wednesday's fine.\nSana: I'm picking up the Hermes retry bug, APP-402, the one where it retries forever on a 400. Should be done tomorrow, it's small.\nRohan: Um, I can take the onboarding doc, if that's still a thing? I was going to read it anyway, so I'll notice what's wrong.\nArjun: It's still a thing. Yes, take it. Good. Okay, that's it.\n",
+      "state": "approved",
+      "changes": [
+        {
+          "change": {
+            "action": "reopen",
+            "ticket_id": "T-002",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Dev: Hey. Okay, so, bad news, 231 is back. Different cause this time, it's the session cookie, not the refresh. Someone reported it last night. I'm on it, should be quick now that I know where to look."
+            ],
+            "reasoning": "Dev reported that PAY-231 has recurred due to a session cookie issue and that he is actively working on it, reopening the ticket."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "close",
+            "ticket_id": "T-001",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Dev: Oh, and the search PR, I reviewed it, left two comments, nothing big, Arjun you can just merge.",
+              "Arjun: Already did. Search is merged, I'm watching the numbers, so far so good."
+            ],
+            "reasoning": "Dev completed the review and Arjun merged the PR, finishing the work on search latency."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "update_timeline",
+            "ticket_id": "T-005",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": "Wednesday",
+            "due_date": "2025-10-22",
+            "evidence": [
+              "Priya: Which means, um, export is going to slip. Falcon ate my week, basically, the kickoff alone was three hours. Say Wednesday?",
+              "Arjun: Wednesday's fine."
+            ],
+            "reasoning": "Priya pushed the export feature deadline to next Wednesday due to Falcon kickoff commitments, which Arjun approved."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Fix Hermes retry bug APP-402",
+            "description": "Fix Hermes bug (APP-402) where it retries indefinitely on a 400 error.",
+            "assignee": "Sana",
+            "status": "in_progress",
+            "due_phrase": "tomorrow",
+            "due_date": "2025-10-17",
+            "evidence": [
+              "Sana: I'm picking up the Hermes retry bug, APP-402, the one where it retries forever on a 400. Should be done tomorrow, it's small."
+            ],
+            "reasoning": "Sana started working on APP-402 to resolve infinite retries on HTTP 400, due tomorrow."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "reassign",
+            "ticket_id": "T-007",
+            "title": null,
+            "description": null,
+            "assignee": "Rohan",
+            "status": null,
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Rohan: Um, I can take the onboarding doc, if that's still a thing? I was going to read it anyway, so I'll notice what's wrong.",
+              "Arjun: It's still a thing. Yes, take it. Good. Okay, that's it."
+            ],
+            "reasoning": "Rohan volunteered to take ownership of updating the onboarding documentation, which Arjun approved."
+          },
+          "flags": [
+            "“Rohan” is not on the team list yet; approving adds them."
+          ],
+          "include": true
+        }
+      ],
+      "model": "gemini-3.8-flash"
+    },
+    "2025-10-17": {
+      "date": "2025-10-17",
+      "transcript": "Arjun: Sana's out sick, she messaged this morning, so anything of hers rolls to Monday. Dev?\nDev: Auth is fixed, for real this time. Monitored overnight, clean, no reports. I'm done with 231 unless it comes back a third time.\nArjun: Good. We should do a retro on that one next week, it bounced twice, I want to know why we missed the cookie thing the first time.\nPriya: Falcon schema draft is up, I put it in the channel. Dev's reviewing.\nDev: Yeah, today, after lunch.\nRohan: Onboarding doc, I've got a draft, I'll send it to Priya to check, since she flagged it.\nPriya: Sure.\nArjun: Okay. That's it. Have a good weekend. Don't deploy on Friday.\n",
+      "state": "approved",
+      "changes": [
+        {
+          "change": {
+            "action": "update_timeline",
+            "ticket_id": "T-010",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": "rolls to Monday",
+            "due_date": "2025-10-20",
+            "evidence": [
+              "Arjun: Sana's out sick, she messaged this morning, so anything of hers rolls to Monday."
+            ],
+            "reasoning": "Sana is out sick and her active Hermes retry task is rolled over to Monday."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "close",
+            "ticket_id": "T-002",
+            "title": null,
+            "description": null,
+            "assignee": null,
+            "status": null,
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Dev: Auth is fixed, for real this time.",
+              "Dev: Monitored overnight, clean, no reports.",
+              "Dev: I'm done with 231 unless it comes back a third time."
+            ],
+            "reasoning": "Dev confirmed PAY-231 is resolved and monitored cleanly overnight."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "create",
+            "ticket_id": null,
+            "title": "Review Falcon schema draft",
+            "description": "Review the Falcon schema draft that Priya posted in the channel.",
+            "assignee": "Dev",
+            "status": "open",
+            "due_phrase": "today, after lunch",
+            "due_date": "2025-10-17",
+            "evidence": [
+              "Priya: Falcon schema draft is up, I put it in the channel. Dev's reviewing.",
+              "Dev: Yeah, today, after lunch."
+            ],
+            "reasoning": "Dev committed to reviewing Priya's Falcon schema draft today after lunch."
+          },
+          "flags": [],
+          "include": true
+        },
+        {
+          "change": {
+            "action": "update",
+            "ticket_id": "T-007",
+            "title": null,
+            "description": "Rohan has drafted updates to the onboarding doc and is sending it to Priya for review.",
+            "assignee": null,
+            "status": "in_review",
+            "due_phrase": null,
+            "due_date": null,
+            "evidence": [
+              "Rohan: Onboarding doc, I've got a draft, I'll send it to Priya to check, since she flagged it.",
+              "Priya: Sure."
+            ],
+            "reasoning": "Rohan has prepared a draft and is handing it off to Priya for review, moving the ticket into review."
+          },
+          "flags": [],
+          "include": true
+        }
+      ],
+      "model": "gemini-3.8-flash"
+    }
+  }
+}
