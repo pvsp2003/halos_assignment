@@ -21,3 +21,6 @@ data/runtime/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Encrypted settings are sent by email, never committed
+*.gpg
