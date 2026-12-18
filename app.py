@@ -1,0 +1,298 @@
+"""Standup Action Tracker — Streamlit UI.
+
+Run:  streamlit run app.py
+"""
+from __future__ import annotations
+
+import os
+from datetime import date, timedelta
+from pathlib import Path
+
+import streamlit as st
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from tracker import extractor, store, validate  # noqa: E402  (after load_dotenv)
+from tracker.models import STATUSES, Standup  # noqa: E402
+
+SAMPLES = Path(__file__).parent / "data" / "transcripts"
+ACTION_ORDER = ["create", "update", "update_timeline", "reassign", "close", "reopen"]
+ACTION_LABEL = {
+    "create": "🆕 Create",
+    "update": "✏️ Update",
+    "update_timeline": "📅 Update timeline",
+    "reassign": "👤 Reassign",
+    "close": "✅ Close",
+    "reopen": "♻️ Reopen",
+}
+UNASSIGNED = "— unassigned —"
+
+st.set_page_config(page_title="Standup Action Tracker", page_icon="🗂️", layout="wide")
+state = store.load()
+
+
+def _d(s: str | None) -> date | None:
+    return date.fromisoformat(s) if s else None
+
+
+def _iso(d: date | None) -> str | None:
+    return d.isoformat() if d else None
+
+
+def _owner_options(*extra: str | None) -> list[str]:
+    names = list(state.team)
+    for n in extra:
+        if n and n not in names:
+            names.append(n)
+    return [UNASSIGNED] + names
+
+
+# ---------------------------------------------------------------------------
+# Sidebar
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    st.header("Settings")
+    st.write(f"**Model:** `{extractor.model_name()}`")
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        st.success("API key loaded from environment")
+    else:
+        st.warning("ANTHROPIC_API_KEY not set. Add it to `.env` (or run `ant auth login`).")
+    st.caption(f"Tickets file: `{store.data_path()}`")
+    st.write(f"**Team:** {', '.join(state.team)}")
+    with st.expander("Reset all data"):
+        st.caption("Deletes every ticket and standup in the tickets file.")
+        if st.checkbox("I understand") and st.button("Reset", type="primary"):
+            store.data_path().unlink(missing_ok=True)
+            st.rerun()
+
+tab_post, tab_tickets = st.tabs(["📝 Post standup", "🎫 Tickets"])
+
+# ---------------------------------------------------------------------------
+# Tab 1: post a transcript and review the proposed changes
+# ---------------------------------------------------------------------------
+with tab_post:
+    if msg := st.session_state.pop("flash", None):
+        st.success(msg)
+    last = store.last_approved_date(state)
+    if "next_date" in st.session_state:
+        st.session_state.standup_date = st.session_state.pop("next_date")
+        st.session_state.transcript = ""
+        st.session_state.sample = ""
+    if "standup_date" not in st.session_state:
+        st.session_state.standup_date = _d(last) + timedelta(days=1) if last else date.today()
+
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        standup_day = st.date_input("Standup date", key="standup_date", format="YYYY-MM-DD")
+        samples = sorted(p.stem for p in SAMPLES.glob("*.txt"))
+
+        def _load_sample():
+            name = st.session_state.sample
+            if name:
+                st.session_state.transcript = (SAMPLES / f"{name}.txt").read_text(encoding="utf-8")
+                st.session_state.standup_date = date.fromisoformat(name)
+
+        st.selectbox("Load a sample transcript", [""] + samples, key="sample", on_change=_load_sample)
+        up = st.file_uploader("…or upload a .txt file", type=["txt"])
+        if up is not None and st.session_state.get("_uploaded") != up.file_id:
+            st.session_state.transcript = up.getvalue().decode("utf-8", errors="replace")
+            st.session_state._uploaded = up.file_id
+    with c2:
+        transcript = st.text_area(
+            "Transcript", key="transcript", height=260,
+            placeholder="Arjun: Okay, let's go...\nPriya: ...",
+        )
+
+    day = standup_day.isoformat()
+    existing = state.standups.get(day)
+    other_pending = [d for d, s in state.standups.items() if s.state == "pending" and d != day]
+
+    if existing and existing.state == "approved":
+        st.info(f"The standup for {day} is already approved. Its changes are below.")
+    if last and day < last and not existing:
+        st.warning(f"{day} is before the last approved standup ({last}). Changes will apply on top of the current list.")
+    if other_pending:
+        st.warning(f"Standup(s) {', '.join(other_pending)} are still waiting for approval. Approve them first so this one builds on reviewed data.")
+
+    can_extract = bool(transcript.strip()) and not (existing and existing.state == "approved")
+    if st.button("Extract changes", type="primary", disabled=not can_extract):
+        with st.spinner("Reading the transcript…"):
+            try:
+                proposed = extractor.extract(state, transcript, standup_day)
+            except extractor.ExtractionError as e:
+                st.error(str(e))
+                st.stop()
+        reviewed = validate.review(proposed, state, transcript, standup_day)
+        state.standups[day] = Standup(
+            date=day, transcript=transcript, changes=reviewed, model=extractor.model_name()
+        )
+        store.save(state)
+        st.rerun()
+
+    # ---- review --------------------------------------------------------------
+    s = state.standups.get(day)
+    if s:
+        st.divider()
+        pending = s.state == "pending"
+        changes = sorted(enumerate(s.changes), key=lambda p: ACTION_ORDER.index(p[1].change.action))
+        n_flag = sum(1 for _, rc in changes if rc.flags)
+        st.subheader(f"Changes from {day} — {'waiting for review' if pending else 'approved'}")
+        m = st.columns(5)
+        m[0].metric("New", sum(rc.change.action == "create" for _, rc in changes))
+        m[1].metric("Updated", sum(rc.change.action in ("update", "update_timeline", "reassign") for _, rc in changes))
+        m[2].metric("Closed", sum(rc.change.action == "close" for _, rc in changes))
+        m[3].metric("Reopened", sum(rc.change.action == "reopen" for _, rc in changes))
+        m[4].metric("Need attention", n_flag)
+
+        with st.expander("Transcript"):
+            st.text(s.transcript)
+
+        for i, rc in changes:
+            c = rc.change
+            t = store.get_ticket(state, c.ticket_id)
+            k = f"{day}-{i}"
+            with st.container(border=True):
+                head = f"**{ACTION_LABEL[c.action]}** · "
+                head += f"`{t.id}` {t.title}" if t else (c.title or "(untitled)") if c.action == "create" else f"unknown ticket {c.ticket_id}"
+                st.markdown(head)
+
+                # what changes, old → new
+                if t and c.action != "create":
+                    bits = []
+                    if c.assignee and c.assignee != t.assignee and c.action in ("reassign", "reopen"):
+                        bits.append(f"owner: ~~{t.assignee or 'none'}~~ → **{c.assignee}**")
+                    if c.due_date and c.due_date != t.due_date:
+                        bits.append(f"due: ~~{t.due_date or 'none'}~~ → **{c.due_date}**")
+                    if c.status and c.status != t.status:
+                        bits.append(f"status: ~~{t.status}~~ → **{c.status}**")
+                    if bits:
+                        st.markdown(" · ".join(bits))
+
+                for f in rc.flags:
+                    st.warning(f, icon="⚠️")
+
+                if pending:
+                    cols = st.columns([1, 3, 2, 2, 2])
+                    cols[0].checkbox("Keep", value=rc.include, key=f"inc-{k}")
+                    if c.action == "create":
+                        cols[1].text_input("Title", value=c.title or "", key=f"title-{k}")
+                    else:
+                        cols[1].text_input("Title", value=t.title if t else "", key=f"title-{k}", disabled=True)
+                    opts = _owner_options(c.assignee)
+                    owner_now = c.assignee if c.action in ("create", "reassign", "reopen") else (t.assignee if t else None)
+                    cols[2].selectbox(
+                        "Owner", opts, index=opts.index(owner_now) if owner_now in opts else 0, key=f"own-{k}",
+                        disabled=c.action not in ("create", "reassign", "reopen"),
+                    )
+                    due_now = c.due_date or (t.due_date if t else None)
+                    cols[3].date_input(
+                        "Due", value=_d(due_now), key=f"due-{k}", format="YYYY-MM-DD",
+                        disabled=c.action not in ("create", "update", "update_timeline", "reopen"),
+                    )
+                    status_now = c.status or ("closed" if c.action == "close" else None)
+                    cols[4].selectbox(
+                        "Status", list(STATUSES),
+                        index=STATUSES.index(status_now) if status_now else STATUSES.index(t.status) if t else 0,
+                        key=f"st-{k}", disabled=c.action not in ("create", "update"),
+                    )
+                else:
+                    st.caption(
+                        f"{'Applied' if rc.include else 'Removed by lead'} · owner: {c.assignee or '-'} · "
+                        f"due: {c.due_date or '-'} · status: {c.status or '-'}"
+                    )
+
+                if c.description and c.action == "create":
+                    st.caption(c.description)
+                st.text_area(
+                    "Transcript evidence", value="\n".join(c.evidence) or "(none)",
+                    key=f"ev-{k}", disabled=True, height=68 + 22 * max(0, len(c.evidence) - 1),
+                )
+                st.caption(f"Why: {c.reasoning}")
+
+        if pending:
+            b1, b2 = st.columns([1, 5])
+            if b1.button("✅ Approve", type="primary"):
+                ss = st.session_state
+                for i, rc in enumerate(s.changes):
+                    k, c = f"{day}-{i}", rc.change
+                    rc.include = ss.get(f"inc-{k}", rc.include)
+                    if c.action == "create":
+                        c.title = ss.get(f"title-{k}", c.title) or c.title
+                    if c.action in ("create", "reassign", "reopen"):
+                        owner = ss.get(f"own-{k}")
+                        c.assignee = None if owner in (None, UNASSIGNED) else owner
+                    if c.action in ("create", "update", "update_timeline", "reopen"):
+                        c.due_date = _iso(ss.get(f"due-{k}"))
+                    if c.action in ("create", "update"):
+                        c.status = ss.get(f"st-{k}", c.status)
+                applied = store.approve_standup(state, day)
+                store.save(state)
+                ss.flash = f"Approved {applied} change(s) for {day}. The list now carries into the next standup."
+                ss.next_date = standup_day + timedelta(days=1)  # applied before the date widget on rerun
+                st.rerun()
+            if b2.button("Discard and extract again"):
+                del state.standups[day]
+                store.save(state)
+                st.rerun()
+
+# ---------------------------------------------------------------------------
+# Tab 2: all tickets, fully editable by the lead
+# ---------------------------------------------------------------------------
+with tab_tickets:
+    if not state.tickets:
+        st.info("No tickets yet. Post a standup and approve it.")
+    else:
+        f1, f2 = st.columns(2)
+        show_status = f1.multiselect("Status", list(STATUSES), default=[x for x in STATUSES if x != "closed"])
+        owners = sorted({t.assignee or UNASSIGNED for t in state.tickets})
+        show_owner = f2.multiselect("Assigned to", owners, default=owners)
+        shown = [t for t in state.tickets if t.status in show_status and (t.assignee or UNASSIGNED) in show_owner]
+
+        st.dataframe(
+            [
+                {
+                    "Ticket": t.id, "Title": t.title, "Description": t.description,
+                    "Started on": t.started_on, "Due": t.due_date or "", "Assigned to": t.assignee or "",
+                    "Status": t.status,
+                }
+                for t in shown
+            ],
+            hide_index=True, width="stretch",
+        )
+
+        for t in shown:
+            with st.expander(f"{t.id} · {t.title} — {t.assignee or 'unassigned'} · {t.status}"):
+                with st.form(f"edit-{t.id}"):
+                    title = st.text_input("Title", t.title)
+                    desc = st.text_area("Description", t.description, height=80)
+                    a, b, c_, d = st.columns(4)
+                    opts = _owner_options(t.assignee)
+                    owner = a.selectbox("Assigned to", opts, index=opts.index(t.assignee) if t.assignee else 0)
+                    new_person = a.text_input("…or a new person", "")
+                    status = b.selectbox("Status", list(STATUSES), index=STATUSES.index(t.status))
+                    started = c_.date_input("Started on", _d(t.started_on), format="YYYY-MM-DD")
+                    due = d.date_input("Due (clear for none)", _d(t.due_date), format="YYYY-MM-DD")
+                    note = st.text_input("Note for the history (optional)", "")
+                    if st.form_submit_button("Save changes", type="primary"):
+                        store.lead_edit(
+                            state, t.id, note=note,
+                            title=title.strip() or t.title, description=desc.strip(),
+                            assignee=new_person.strip() or (None if owner == UNASSIGNED else owner),
+                            status=status, started_on=_iso(started) or t.started_on, due_date=_iso(due),
+                        )
+                        store.save(state)
+                        st.rerun()
+
+                history = "\n".join(
+                    f"[{h.date}] {h.action}{' (lead)' if h.source == 'lead' else ''}: "
+                    + (" | ".join(h.quotes) if h.quotes else h.note)
+                    for h in t.history
+                )
+                st.text_area("Transcript evidence for this ticket", history, key=f"hist-{t.id}", disabled=True, height=140)
+
+                if st.checkbox("Delete this ticket", key=f"delchk-{t.id}"):
+                    if st.button("Confirm delete", key=f"del-{t.id}", type="primary"):
+                        store.delete_ticket(state, t.id)
+                        store.save(state)
+                        st.rerun()

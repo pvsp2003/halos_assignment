@@ -1,0 +1,23 @@
+# Assignment brief (not part of the submission)
+halos_assignment_eng.pdf
+
+# Secrets — API keys live here, never commit
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime state written by the app (sample/seed data lives elsewhere)
+data/runtime/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
