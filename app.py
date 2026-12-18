@@ -10,7 +10,7 @@ from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)  # re-read on every rerun, so editing .env (e.g. GEMINI_MODEL) applies on refresh
 
 from tracker import extractor, store, validate  # noqa: E402  (after load_dotenv)
 from tracker.models import STATUSES, Standup  # noqa: E402

@@ -1,187 +1,218 @@
-# Standup Action Tracker — Architecture (draft for discussion)
+# Standup Action Tracker — Architecture
 
-## 0. Decisions so far
-
-- **Python + Streamlit**: two tabs, *Post standup* (paste/upload a transcript with its date, review, approve) and *Tickets* (all tickets, everything editable by the lead).
-- **Tickets are matched by what the work is (title, description, earlier quotes), not by spoken tracker numbers.** Our own IDs (T-001…) are internal; a spoken "PAY-231" is just context in the description.
-- **Six actions only:** `create`, `update` (status/context), `update_timeline`, `close`, `reassign`, `reopen`. "Not needed any more" is a `close` whose reason says so. One statement that changes owner and date gives two changes.
-- **Ticket fields:** ID, title, description, status, assigned to, started on, due, and a history of the transcript sentences behind every change.
-- **Storage:** `data/runtime/tickets.json` (gitignored). The UI reads and writes only that file.
-- **Model:** Claude Opus 5.5 (`claude-opus-5-5`) at medium effort, set through `CLAUDE_MODEL`.
-- The lead is the admin. There is no login (the brief says none is needed), so whoever opens the app can edit everything.
-
-The sections below are the original proposal. Where they mention ticket refs or `item_id`, read them with the decisions above in mind.
+This describes the system as built. Section 8 lists how it differs from the first proposal and why.
 
 ## 1. The core idea
 
-**The model doesn't rewrite the list. It proposes a changeset against it.**
+**The model doesn't rewrite the list. It proposes changes to it, and a person approves them.**
 
-Each day the model gets: (a) the approved list from the day before, with stable item IDs, and (b) today's transcript and its date.
-It returns a list of **operations**, and each one must quote its evidence word for word:
-
-```
-create   { title, owner?, due_phrase?, status, evidence }
-update   { item_id, field changes..., evidence }       # status / owner / due / notes
-close    { item_id, resolution, evidence }
-reopen   { item_id, reason, evidence }
-```
-
-Deterministic code then **validates, grounds and resolves** the operations before the lead sees them.
-This one choice handles most of the failure modes the brief lists:
-
-| Model failure (from the brief)          | Structural defence                                                                                      |
-|-----------------------------------------|---------------------------------------------------------------------------------------------------------|
-| Makes things up                         | Every op needs an `evidence` quote, checked as an exact (whitespace-normalised) substring of the transcript. A quote that isn't found gets flagged, never auto-applied. |
-| Treats Tuesday's mention as a new item  | Open items with IDs, ticket refs (PAY-231) and aliases go into the prompt. The model must choose `update` vs `create`. Code also checks each `create` for a near-duplicate of an open item (ticket ID / fuzzy title) and flags it. |
-| Gives the item to the wrong person      | Owner must be a known roster member (or a name the transcript introduces, which gets flagged). The evidence quote must show who took it. |
-| Skips things                            | Hard to defend against in code. Covered by a golden-set recall test and by the lead's review (the transcript is shown next to the changes). |
-| Wrong dates                             | The model returns the **spoken phrase** ("Monday", "tomorrow", "rolls to Monday"). Code turns it into a date relative to the standup date. Phrases it can't resolve are flagged. |
-
-## 2. Pipeline
+For each standup the model gets the current approved ticket list (with our own IDs, T-001…) and the
+day's transcript with its date. It returns a list of **changes**, and every change must quote the
+transcript word for word. Code then checks those changes, the lead reviews and edits them, and only
+approved changes reach the ticket list. That approved list is what the next standup builds on.
 
 ```
  transcript + date
         │
         ▼
- ┌──────────────┐   prompt = roster + approved items (with IDs) + transcript
- │  Extractor   │── LLM call, structured output (tool/JSON schema) ──▶ raw ops
+ ┌──────────────┐  prompt = team + current tickets (owners, reviewers, due, last quotes) + transcript
+ │  Extractor   │── one LLM call, structured JSON output ──▶ proposed changes
  └──────────────┘
         │
         ▼
- ┌──────────────┐   • evidence quote exists in transcript?
- │  Validator / │   • item_id exists & is in a valid state for the op?
- │  Grounder    │   • owner in roster? (else flag "new person")
- │              │   • resolve due_phrase → ISO date (deterministic)
- └──────────────┘   • dedupe check on creates
-        │            → each op gets: ok | flagged(reason)
+ ┌──────────────┐  • every quote really in the transcript?
+ │  Validator   │  • ticket exists, and the action makes sense for its state?
+ │              │  • names: aliases (Devansh → Dev), new people flagged
+ │              │  • dates recomputed from the spoken words where possible
+ └──────────────┘  • possible duplicate of an existing ticket?
+        │            → each change gets a list of flags (nothing is dropped silently)
         ▼
  ┌──────────────┐
- │  Proposal    │   pending changeset for date D (stored, not applied)
+ │ Pending      │  saved in the tickets file, not applied yet
+ │ standup      │
  └──────────────┘
         │
         ▼
- ┌──────────────┐   lead edits owner/date, removes ops, approves
- │  Review UI   │
+ ┌──────────────┐  lead unticks changes, edits title / owners / reviewers / due / status
+ │ Review page  │
  └──────────────┘
-        │ approve
+        │ Approve
         ▼
- ┌──────────────┐   apply ops → new snapshot of list; append to event log
- │  Store       │   this snapshot is the input for day D+1
+ ┌──────────────┐  apply changes, record the quotes in each ticket's history
+ │ Store (JSON) │  this list is the input for the next standup
  └──────────────┘
 ```
 
-**Rule:** day D+1 can only be processed once day D is approved, so the list always builds on reviewed data.
-(A lead edit is just one more op, with `source: "lead"`. When a later model op would undo a lead correction, it is flagged instead of applied silently.)
+## 2. Actions
 
-## 3. Data model
+Six actions, no more:
+
+| Action | Meaning |
+|---|---|
+| `create` | New work, or a problem raised that needs doing |
+| `update` | Progress, a status change, new context, or a reviewer being asked |
+| `update_timeline` | The due date changed or was set for the first time |
+| `close` | Done, or the team decided it isn't needed |
+| `reassign` | Different owner(s), or an unowned ticket got an owner |
+| `reopen` | A closed ticket came back |
+
+One statement that changes two things (say owner and date) produces two changes.
+
+## 3. Matching tickets across days
+
+People rarely say ticket numbers, so tickets are matched by **what the work is**, not by IDs.
+
+- The prompt lists every ticket with its title, description, owners, reviewers, status, due date, and its
+  last three supporting quotes. The model decides whether something new is said about existing work.
+- Spoken tracker IDs ("PAY-231", "APP-402") are treated as words, kept in the description, and never taken
+  as proof of new work.
+- When unsure, the model is told to prefer updating an existing ticket and say so in its reasoning.
+- Code backs this up. A `create` whose title shares most of its meaningful words with an existing ticket is
+  flagged "Duplicate?". Generic words like "fix", "investigate", "bug" and "PR" are ignored, so two different
+  investigations don't look alike.
+
+## 4. Data model (`tracker/models.py`)
 
 ```python
-Item:
-  id: str                 # "AI-007", stable across days
-  title: str
-  owners: list[str]       # list: Falcon is Priya + Dev
-  due: date | None
-  due_confidence: "firm" | "soft" | None    # "today, maybe tomorrow" → soft
-  status: open | in_progress | in_review | blocked | done | dropped
-  refs: list[str]         # ["PAY-231"], ["APP-402"]
-  aliases: list[str]      # "auth bug", "the auth one", "231"
-  history: list[Event]    # every change with date, source(model|lead), evidence quote
+Ticket:
+  id               # "T-001", ours, stable
+  title, description
+  status           # open | in_progress | in_review | blocked | closed
+  assignees        # list: owners (Falcon is Priya + Dev)
+  reviewers        # list: people asked to review it (PR, doc); cleared on reopen
+  started_on       # date it was first raised
+  due_date, closed_on
+  history          # every change: date, action, quotes, note, source (llm | lead)
 
-Proposal (per standup date):
-  date, transcript, ops: list[Op], state: pending | approved
+ProposedChange (what the model returns):
+  action, ticket_id, title, description, assignees, reviewers, status,
+  due_phrase (the spoken words), due_date, evidence (verbatim quotes), reasoning
 
-Op:
-  kind, item_id?, fields, evidence, flags: list[str], source: model|lead
+Standup:          date, transcript, state (pending | approved), changes, model
+ReviewedChange:   change, flags, include (the lead can untick)
+TrackerState:     team, lead, next_id, tickets, standups
 ```
 
-Storage is JSON files: `data/runtime/state.json` (current approved list) and `data/runtime/days/2025-10-13.json` (transcript, proposal, what the lead changed).
-No DB, per the brief.
+A ticket "belongs to" everyone in `assignees` or `reviewers`. The Tickets tab filters by either.
 
-## 4. Handling uncertainty: proposed rules
+**Storage:** a single JSON file, `data/runtime/tickets.json` (gitignored; override with `TICKETS_FILE`).
+It holds the tickets and every standup with its transcript and proposed changes. It is written atomically
+(temp file, then rename). No database, as the brief allows.
 
-These come straight from the five transcripts. Each one is a product decision we can change.
+## 5. Validation rules (`tracker/validate.py`, `tracker/dates.py`)
 
-| Situation | Example | Proposed handling |
+Nothing is rejected automatically. Each problem becomes a flag shown on the change, and the lead decides.
+
+| Check | Flag |
+|---|---|
+| No quote, or a quote not found in the transcript | "Quote not found in transcript" |
+| Change refers to a ticket that doesn't exist | "Refers to unknown ticket; it will be skipped" |
+| Reopen of a ticket that isn't closed / close of one already closed | flagged |
+| Reassign with no owner, or to the same owners | flagged |
+| Owner or reviewer not on the team | "not on the team list yet; approving adds them" |
+| New ticket with no owner | "No owner was named" |
+| Possible duplicate on create | "Looks like existing T-00x … Duplicate?" |
+| Model's date disagrees with the resolved date | "Model said X for 'Monday'; using Y" |
+| Date for a vague phrase ("next week", "two weeks") | "is the model's guess; please check" |
+
+**Dates.** The model returns the spoken phrase and a date. Code recomputes what it can:
+today/tonight/EOD = the standup date; tomorrow = +1; a weekday name = the next such day **after** the
+standup (Monday said on a Monday = the following Monday); "Wednesday next week" = that day of next week.
+Where code can resolve the phrase, its answer wins. Where it can't, the model's date is kept and flagged.
+
+## 6. Handling the uncertain cases in the sample week
+
+| Situation | Example | Handling |
 |---|---|---|
-| Offer then handoff | Mon: Priya offers auth, Dev takes it | Last explicit acceptance wins → **Dev**. Evidence = Dev's "I'll take it". |
-| Hedged date | Mon: search "today, maybe tomorrow worst case" | Due = earlier date, `due_confidence: soft`. Soft dates show with a "~". |
-| Weekday names | Mon: export "Monday"; Thu: "Say Wednesday?" | Next occurrence **after** the standup date: 20 Oct, 22 Oct. |
-| Indirect date change | Fri: "Sana's out sick… anything of hers rolls to Monday" | One sentence, many items: the model emits an `update` for each open Sana item (APP-402 → 20 Oct). The ops share one evidence quote; the review UI groups them. |
-| Unowned item | Mon: onboarding doc, "Someone should fix that" | Create with `owner: null`, flag `needs_owner`. |
-| Deferred discussion | Mon: flaky CI, "Let's talk about it after" | Create as `open`, unowned, flag `parked`, so the lead decides whether it's real. **(Discuss: create or skip?)** |
-| Already done when mentioned | Mon: CSV encoding reply "that's done" | Create + close right away, so the day's record is complete. **(Discuss: or skip?)** |
-| External blocker | Mon: Hermes cert, with infra | Owner Sana (chasing), status `blocked`, note "waiting on infra". |
-| Same thing, different name | "auth bug" / "PAY-231" / "231"; "export feature" / "Atlas export" | Matched via aliases + ticket refs in the prompt. When the model adds a ticket ref to an item, that's an update. |
-| Reopened | Thu: "231 is back" | `reopen` on the existing item, not a new one. |
-| New person | Thu: Rohan joins, takes the onboarding doc | Allowed as owner, flagged `new_person` the first time. Added to the roster once approved. |
-| Speculative link | Tue: Atlas login "might be related to 231" | Separate item, owner Dev; the link goes in notes, not a merge. |
-| Events vs action items | Wed: "Falcon kickoff is Thursday 2pm" | Not an action item. Arjun's "I'll send something tonight" **is** one (due 15 Oct). |
-| Implied review tasks | Tue: "need Priya to glance at the PR"; Wed: Dev reviews search PR | Separate small review items with their own owner. Closed when the review is mentioned as done. |
-| Vague future | Fri: "We should do a retro… next week" | Owner Arjun (proposer, lead), due = week of 20 Oct (soft). |
+| Offer then handoff | Mon: Priya asks about auth, Dev takes it | Whoever accepts owns it → Dev |
+| Hedged date | "today, maybe tomorrow worst case" | Earlier date; the hedge goes in the reasoning |
+| Weekday names | export "Monday" (Mon), "Say Wednesday?" (Thu) | 20 Oct, then 22 Oct |
+| One sentence, many tickets | "anything of hers rolls to Monday" | One `update_timeline` per open ticket of hers |
+| Unowned / parked | onboarding doc, "let's talk about it after" | Created with no owner, flagged |
+| Done when first mentioned | CSV encoding reply | Created as closed, only if it's real work |
+| External blocker | Hermes cert, with infra | Owner Sana, status `blocked` |
+| Same work, other words | "auth bug" / "PAY-231" / "231"; "export" / "Atlas export" | One ticket each |
+| Recurrence | Thu: "231 is back" | `reopen` the same ticket → `in_progress`; old deadline and reviewers dropped |
+| New person | Rohan takes the onboarding doc | Allowed, flagged, added to the team on approval |
+| Work handed out by the lead | "Priya and Dev are on it for the next two weeks" | One ticket, two owners, date flagged as a guess |
+| Review requests | "need Priya to glance at the PR" | Priya added as **reviewer** on the ticket being reviewed, status `in_review`; no separate ticket |
+| Proposal | "We should do a retro… next week" | Owner Arjun (the lead proposed it), date flagged as a guess |
+| Events | "Falcon kickoff is Thursday 2pm" | Not a ticket. "I'll send something tonight" is one |
 
-## 5. Review page (the lead's view)
-
-A single page per standup date:
-
-- **Header:** date, "Process transcript" (paste box or file upload), state badge (pending/approved).
-- **Changes today**, grouped: **New · Updated · Closed/Reopened · Needs attention** (anything flagged).
-  - Each row: title, owner, due, status. For updates, the old value is struck through next to the new one (`Monday 20 Oct → Wed 22 Oct`).
-  - Evidence quote under each row. Clicking it highlights the line in the transcript panel.
-  - Inline: owner dropdown (roster + free text), date picker, ✕ remove op.
-- **Full list** (collapsed): the whole list after the changes are applied, so the lead can spot omissions.
-- **Approve** button. Writes the snapshot and unlocks the next date.
-
-Stack: server-rendered HTML + a little vanilla JS (or HTMX). No build step.
-
-## 6. Tests: what we check and why
-
-Two modes:
-- **Replay (default, offline):** recorded model responses saved in `tests/fixtures/`. Deterministic, no key needed. Tests the pipeline and validators.
-- **Live (`--live`, needs key):** runs the real model over all 5 days and scores the result against a hand-written golden list. Results go in the README.
-
-Chosen checks (one per failure mode):
-
-1. **No fabrication:** feed in an op with an invented quote → rejected or flagged. Live: every applied op's evidence is found in the transcript.
-2. **Identity across days:** after Tuesday, the auth item has `refs: [PAY-231]` and there is **one** auth item. Thursday's "231 is back" reopens it. "Atlas export" updates the export item rather than creating a new one.
-3. **Right owner:** auth → Dev (not Priya, who spoke first); onboarding doc → unowned Mon, Rohan Thu.
-4. **Dates:** export: Fri→Mon 20 Oct (Mon) → Wed 22 Oct (Thu); APP-402 → 20 Oct after Friday's "rolls to Monday".
-5. **Lead edits stick:** the lead changes an owner, and the next day's replayed model op doesn't silently revert it.
-6. **Recall (live):** the golden-list items present at end of week, as a score, not pass/fail.
-
-## 7. Proposed stack
-
-- **Python 3.11, FastAPI, Pydantic, Jinja2**, plain JS. One `uvicorn` command to run.
-- **LLM:** Anthropic Claude via the official SDK, using tool-use/JSON-schema output so ops are typed. Behind a `Extractor` interface so the replay fixture and the real model are interchangeable. Model set by env var. Key read from `.env` (gitignored, `.env.example` committed).
-- **pytest** for tests; `scripts/run_week.py` CLI runs all five days end to end (auto-approve option).
+## 7. Components
 
 ```
 halos-assignment/
-  app/
-    main.py            # FastAPI routes
-    models.py          # Item, Op, Proposal (pydantic)
-    extractor.py       # prompt + LLM call; ReplayExtractor for tests
-    validate.py        # grounding, roster, dedupe, state checks
-    dates.py           # phrase → date resolution
-    store.py           # JSON persistence, apply ops, event log
-    templates/review.html
-  data/transcripts/    # the 5 sample standups (2025-10-13.txt …)
-  tests/
-    fixtures/          # recorded model outputs per day
-    golden.yaml        # expected end-of-week list
-    test_*.py
-  scripts/run_week.py
-  README.md
+  app.py                 # Streamlit UI: "Post standup" and "Tickets" tabs
+  tracker/
+    models.py            # Pydantic shapes (above); also the LLM output schema
+    extractor.py         # system prompt, prompt building, Gemini and Claude calls
+    validate.py          # grounding, names, duplicates, state checks, flags
+    dates.py             # spoken phrase → date
+    store.py             # load/save JSON, apply changes, approve, lead edits, delete
+  scripts/run_week.py    # runs all five transcripts in order with auto-approve → report.md + tickets.json
+  data/transcripts/      # the 5 sample standups (2025-10-13.txt … 2025-10-17.txt)
+  runs/                  # saved reports from live model runs
+  tests/test_core.py     # offline tests
+  docs/ARCHITECTURE.md
 ```
 
-## 8. Deliberately out of scope
+### UI (`app.py`, Streamlit)
 
-No auth, DB, deployment, Linear sync, multi-team support, speaker diarisation (transcripts are already labelled), or real-time audio.
+- **Post standup:** pick a date, paste/upload a transcript (or load a sample), "Extract changes".
+  The review section shows counts (new / updated / closed / reopened / need attention) and one card per
+  change: old → new values struck through, flags, the supporting quotes, and the model's reason. The
+  lead can untick a change or edit its title, owners, reviewers, due date and status, then **Approve**.
+  Warnings appear if the date is already approved, earlier than the last approved one, or if another
+  standup is still pending.
+- **Tickets:** a table (ticket, title, description, started on, due, assigned to, reviewers, status),
+  filters by status and by person (owner or reviewer), and per ticket an edit form (the lead can change
+  every field and add new people), the full transcript evidence history, and delete.
+- **Sidebar:** provider and model in use, whether a key is loaded, the tickets file path, the team, and
+  "Reset all data".
+- The lead is the admin; there is no login (the brief says none is needed). Lead edits are recorded in
+  the ticket history with `source: lead`.
 
-## 9. Open questions to decide together
+### Model (`tracker/extractor.py`)
 
-1. **Stack:** Python/FastAPI as proposed, or TypeScript (Next.js) if you're more comfortable there?
-2. **Parked/done-on-arrival items** (flaky CI, CSV reply): create them (flagged/closed), or leave them out?
-3. **Review tasks** ("Priya, glance at the PR"): separate items, or notes on the parent item?
-4. **Approval gating:** must day D be approved before D+1 can be processed (proposed), or allow queueing?
-5. **Status set:** is `in_review` and `blocked` worth having, or keep open/done/dropped only?
-6. **Model:** Claude (proposed) or another provider you already have a key for?
+- Provider chosen by `LLM_PROVIDER` in `.env`: `gemini` (used for development) or `anthropic`.
+  - Gemini: `google-genai`, JSON output against the `Extraction` schema, temperature 0. Model from
+    `GEMINI_MODEL` (default `gemini-3.8-flash`).
+  - Claude: `anthropic` SDK structured output (`messages.parse`), medium effort, server-side refusal
+    fallback. Model from `CLAUDE_MODEL` (default `claude-opus-5-5`).
+- **One extraction = one API request.** Server overload (500/503/504) is retried at most twice more with
+  backoff. A 429 (rate limit / daily quota) is **not** retried, because each retry would use up more quota;
+  the lead sees a clear message instead.
+- `.env` is re-read on every page load, so switching `GEMINI_MODEL` takes effect on refresh.
+- Keys live only in `.env` (gitignored). `.env.example` has empty placeholders.
+
+## 8. Tests and verification
+
+- **`tests/test_core.py` (offline, no key):** the model's output is hand-written in each test, standing in
+  for a real response. Covered: weekday resolution, invented quotes flagged, wrong model date corrected,
+  name alias and unknown person, create → close → reopen without duplicates, duplicate detection and
+  generic-word false positives, lead edits recorded, reopen drops the stale due date and never stays
+  closed, shared ownership, reviewers added and cleared on reopen, old single-owner files still load, and
+  a 429 costing exactly one request (against a local fake server).
+- **Live runs:** `scripts/run_week.py` runs the five sample days against the real model. Reports are kept in
+  `runs/` (two Gemini runs; the second after fixing what the first one got wrong).
+- **UI:** headless Streamlit `AppTest` checks with a fake extractor (extract, edit, approve, reset, reopen
+  card, reviewer filter).
+
+## 9. Changes from the first proposal
+
+| Proposal | Built | Why |
+|---|---|---|
+| FastAPI + Jinja | Streamlit | Simpler UI for a take-home; two tabs were enough |
+| Claude only | Gemini or Claude, chosen in `.env` | A Gemini key was available for testing |
+| Items matched by stored ticket refs and aliases | Matched by what the work is; past quotes in the prompt | Teams don't say ticket numbers; quotes give the model the same context |
+| `done` / `dropped` statuses | `closed` (the reason says why) | Fewer states; "not needed" is a close |
+| `due_confidence` (firm/soft) | Hedge in the reasoning; vague dates flagged | Same information, less schema |
+| Separate review items | `reviewers` on the ticket being reviewed | Keeps one ticket per piece of work; the reviewer still sees it in their list |
+| State file + one file per day | One JSON file with tickets and standups | Simpler; still no database |
+| Recorded fixtures + golden-list scoring | Hand-written responses in tests; live runs saved as reports | Time; see the README |
+
+## 10. Out of scope
+
+No login, database, deployment, tracker sync (Linear/Jira), multiple teams, speaker diarisation (the
+transcripts are already labelled), or live audio.
